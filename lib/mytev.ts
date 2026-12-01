@@ -108,6 +108,7 @@ export type TevItineraryRow = {
   claims: TevClaimId[];
   meansOfTransportation: TevTransportationMeans;
   transportation: string;
+  orTicket?: boolean;
   otherTransportation?: string;
 };
 
@@ -151,6 +152,7 @@ export type MyTevRecord = {
 export type TevTotals = { perDiem: number; transportation: number; grandTotal: number };
 
 const transportNeedsAmount = new Set<TevTransportationMeans>(["Boat", "MCH", "Plane (Credit)", "PUV", "Taxi", "PUB", "Others"]);
+const cenrrTransportationMeans = new Set<TevTransportationMeans>(["MCH", "Boat", "PUB", "PUV", "Taxi", "Others"]);
 const signatoryByDivision: Record<TevDivision, { name: string; position: "Chief" | "OIC" }> = {
   "Field Operations Division": { name: "Melody M. Guimary", position: "Chief" },
   "Planning, Monitoring and Evaluation Division": { name: "Gemma A. Asufre", position: "Chief" },
@@ -181,6 +183,7 @@ export function blankTevItineraryRow(): TevItineraryRow {
     claims: [],
     meansOfTransportation: "",
     transportation: "",
+    orTicket: false,
     otherTransportation: "",
   };
 }
@@ -281,6 +284,10 @@ export function isTevTransportationAmountRequired(means: TevTransportationMeans)
   return transportNeedsAmount.has(means);
 }
 
+export function isTevCenrrTransportationMeans(means: TevTransportationMeans) {
+  return cenrrTransportationMeans.has(means);
+}
+
 export function isTevStillRow(row: Pick<TevItineraryRow, "still" | "stillWithPerDiem">) {
   return Boolean(row.still || row.stillWithPerDiem);
 }
@@ -341,7 +348,7 @@ export function totalsForRecord(itineraries: TevItinerary[], rates: TevRegionRat
 export function cenrrRows(itineraries: TevItinerary[]) {
   return itineraries.flatMap((itinerary) => itinerary.rows
     .map((row) => ({ ...row, amount: transportationForRow(row) }))
-    .filter((row) => ["MCH", "Boat", "PUB", "PUV", "Taxi", "Others"].includes(row.meansOfTransportation)
+    .filter((row) => row.orTicket && isTevCenrrTransportationMeans(row.meansOfTransportation)
       && Boolean(row.dateFrom || row.dateTo || row.visitedPlaces || row.amount)
       && row.amount >= 1
       && row.amount <= 300));
