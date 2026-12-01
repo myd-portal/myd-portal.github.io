@@ -14,7 +14,6 @@ import {
   blankTevItineraryRow,
   blankTevTravelReference,
   defaultTevCertificationOfTravel,
-  isTevCenrrTransportationMeans,
   isTevTransportationAmountRequired,
   loadTevRegionRates,
   formatTevAmount,
@@ -626,10 +625,10 @@ function MyTevForm({ profile, profileDivision, ownerId, initialRecord, personnel
                 {!isTevStillRow(row) && <>{row.meansOfTransportation === "Others" ? <div className="mytev-row-means mytev-row-means--other"><label htmlFor={`tev-other-means-${itinerary.id}-${rowIndex}`}>Means of Transportation</label><div className="mytev-other-means-control"><input id={`tev-other-means-${itinerary.id}-${rowIndex}`} type="text" maxLength={120} required={hasRowData(row)} value={row.otherTransportation ?? ""} onChange={(event) => updateRow(itinerary.id, rowIndex, { otherTransportation: event.target.value })} placeholder="Specify means of transportation" /><button type="button" onClick={() => updateRow(itinerary.id, rowIndex, { meansOfTransportation: "", otherTransportation: "" })}>Change mode</button></div></div> : <label className="mytev-row-means">Means of Transportation<select required={hasRowData(row)} value={row.meansOfTransportation} onChange={(event) => {
                   const means = event.target.value as TevItineraryRow["meansOfTransportation"];
                   const keepAmount = isTevTransportationAmountRequired(row.meansOfTransportation) && isTevTransportationAmountRequired(means);
-                  updateRow(itinerary.id, rowIndex, { meansOfTransportation: means, transportation: means === "Not Applicable" ? "Not Applicable" : keepAmount ? row.transportation : "", orTicket: isTevCenrrTransportationMeans(means) && row.orTicket ? true : false, otherTransportation: "" });
+                  updateRow(itinerary.id, rowIndex, { meansOfTransportation: means, transportation: means === "Not Applicable" ? "Not Applicable" : keepAmount ? row.transportation : "", otherTransportation: "" });
                 }}><option value="">Select mode</option>{tevTransportationMeans.map((means) => <option key={means} value={means}>{means}</option>)}</select></label>}
                 <label className="mytev-row-transportation">Transportation{isTevTransportationAmountRequired(row.meansOfTransportation) ? <input type="number" min="0" step="0.01" inputMode="decimal" value={row.transportation} onChange={(event) => updateRow(itinerary.id, rowIndex, { transportation: event.target.value })} placeholder="0.00" /> : <span className="mytev-not-applicable">{row.meansOfTransportation === "Not Applicable" ? "Not Applicable" : "Not applicable"}</span>}</label>
-                <label className="mytev-row-or-ticket"><input type="checkbox" checked={Boolean(row.orTicket)} disabled={!isTevCenrrTransportationMeans(row.meansOfTransportation)} onChange={(event) => updateRow(itinerary.id, rowIndex, { orTicket: event.target.checked })} /><span>OR/Ticket</span></label>
+                <label className="mytev-row-or-ticket"><input type="checkbox" checked={Boolean(row.orTicket)} onChange={(event) => updateRow(itinerary.id, rowIndex, { orTicket: event.target.checked })} /><span>OR/Ticket</span></label>
                 </>}
               </div>}
               {(!isTevStillRow(row) || row.stillWithPerDiem) && <div className="mytev-itinerary-row-claims"><fieldset className="mytev-claim-picker"><legend>Claim / Per Diem</legend>{tevClaims.map((claim) => <label key={claim.id}><input type="checkbox" checked={row.claims.includes(claim.id)} disabled={!row.region} onChange={(event) => toggleClaim(itinerary.id, rowIndex, claim.id, event.target.checked)} /><span>{claim.label}{row.region && <small>₱{formatTevAmount(perDiemForClaims([claim.id], row.region, rates))}</small>}</span></label>)}</fieldset></div>}

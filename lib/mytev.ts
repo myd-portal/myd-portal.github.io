@@ -152,7 +152,6 @@ export type MyTevRecord = {
 export type TevTotals = { perDiem: number; transportation: number; grandTotal: number };
 
 const transportNeedsAmount = new Set<TevTransportationMeans>(["Boat", "MCH", "Plane (Credit)", "PUV", "Taxi", "PUB", "Others"]);
-const cenrrTransportationMeans = new Set<TevTransportationMeans>(["MCH", "Boat", "PUB", "PUV", "Taxi", "Others"]);
 const signatoryByDivision: Record<TevDivision, { name: string; position: "Chief" | "OIC" }> = {
   "Field Operations Division": { name: "Melody M. Guimary", position: "Chief" },
   "Planning, Monitoring and Evaluation Division": { name: "Gemma A. Asufre", position: "Chief" },
@@ -284,10 +283,6 @@ export function isTevTransportationAmountRequired(means: TevTransportationMeans)
   return transportNeedsAmount.has(means);
 }
 
-export function isTevCenrrTransportationMeans(means: TevTransportationMeans) {
-  return cenrrTransportationMeans.has(means);
-}
-
 export function isTevStillRow(row: Pick<TevItineraryRow, "still" | "stillWithPerDiem">) {
   return Boolean(row.still || row.stillWithPerDiem);
 }
@@ -348,10 +343,10 @@ export function totalsForRecord(itineraries: TevItinerary[], rates: TevRegionRat
 export function cenrrRows(itineraries: TevItinerary[]) {
   return itineraries.flatMap((itinerary) => itinerary.rows
     .map((row) => ({ ...row, amount: transportationForRow(row) }))
-    .filter((row) => row.orTicket && isTevCenrrTransportationMeans(row.meansOfTransportation)
+    .filter((row) => ["MCH", "Boat", "PUB", "PUV", "Taxi", "Others"].includes(row.meansOfTransportation)
       && Boolean(row.dateFrom || row.dateTo || row.visitedPlaces || row.amount)
       && row.amount >= 1
-      && row.amount <= 300));
+      && !(row.orTicket && row.amount === 301)));
 }
 
 export function formatTevDate(value: string, options: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", year: "numeric" }) {
