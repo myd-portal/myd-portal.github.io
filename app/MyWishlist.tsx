@@ -287,7 +287,9 @@ export function MyWishlist({ user, role, office, division, unit, designation }: 
       <section className="my-wishlist-progress" aria-live="polite">
         <div><strong>{completedCount} of {participantCount}</strong><span>specified users have saved a wishlist</span></div>
         <p>{drawActive
-          ? "The Elfster draw is active. Wishlists are locked while matches are revealed."
+          ? state?.isParticipant === false
+            ? "The current draw is locked. You can save your wishlist for a later draw, but it will not change current matches."
+            : "The Elfster draw is active. Wishlists are locked while matches are revealed."
           : participantCount < 2
             ? "At least two eligible users are needed before Reveal Elfster can open."
             : ready
