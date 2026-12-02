@@ -296,9 +296,9 @@ export function MyWishlist({ user, role, office, division, unit, designation }: 
       </section>
 
       {state ? <>
-      {state?.isParticipant === false && <p className="my-wishlist-message is-error" role="status">A draw is already active, and your account was not part of the participants who entered before it began.</p>}
+      {drawActive && state?.isParticipant === false && <p className="my-wishlist-message" role="status">A draw is already active, and your account was not part of its participants. You can save your wishlist for a later draw; this will not change current matches.</p>}
 
-      {!drawActive && <>
+      {(!drawActive || state?.isParticipant === false) && <>
         <section className="my-wishlist-card">
           <h3>Your nickname</h3>
           <p className="muted">Choose a unique nickname that will appear in the draw.</p>

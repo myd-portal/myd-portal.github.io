@@ -580,11 +580,13 @@ async function saveMyWishlist(db, uid, requestData) {
     if (!isWishlistProfile(profile)) {
       throw new WishlistError("permission-denied", "Your account no longer meets the myWishlist access requirements.", 403);
     }
-    if (draw) throw new WishlistError("failed-precondition", "The Elfster reveal has started, so wishlists are now locked.", 412);
-
     const participantIds = await getWishlistParticipants(db, transaction);
     if (!participantIds.includes(uid)) {
       throw new WishlistError("permission-denied", "Your account is not an active myWishlist participant.", 403);
+    }
+    const drawParticipantIds = Array.isArray(draw?.participantIds) ? draw.participantIds : [];
+    if (drawParticipantIds.includes(uid)) {
+      throw new WishlistError("failed-precondition", "The Elfster reveal has started, so wishlists in the current draw are locked.", 412);
     }
     const otherIds = participantIds.filter((userId) => userId !== uid);
     const otherDocuments = await db.batchGet(otherIds.map((userId) => `myWishlistParticipants/${userId}`), transaction);
@@ -599,21 +601,24 @@ async function saveMyWishlist(db, uid, requestData) {
 
     const wishlist = submittedItems ?? previousEntry?.wishlist ?? [];
     const entry = { nickname, wishlist, updatedAt: new Date() };
-    const progressEntries = new Map([[uid, entry], ...otherParticipants]);
-    const progress = wishlistProgress(participantIds, progressEntries);
     const participant = {
       nickname,
       hasWishlist: wishlist.length > 0,
       itemCount: wishlist.length,
       updatedAt: new Date(),
     };
+    const writes = [
+      writeDocument(db, `myWishlistEntries/${uid}`, entry),
+      writeDocument(db, `myWishlistParticipants/${uid}`, participant),
+    ];
+    if (!draw) {
+      const progressEntries = new Map([[uid, entry], ...otherParticipants]);
+      const progress = wishlistProgress(participantIds, progressEntries);
+      writes.push(writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({ ...progress, drawActive: false })));
+    }
     return {
       result: { saved: true },
-      writes: [
-        writeDocument(db, `myWishlistEntries/${uid}`, entry),
-        writeDocument(db, `myWishlistParticipants/${uid}`, participant),
-        writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({ ...progress, drawActive: false })),
-      ],
+      writes,
     };
   });
 }
