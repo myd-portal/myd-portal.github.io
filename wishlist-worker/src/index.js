@@ -479,8 +479,8 @@ function wishlistProgress(participantIds, entries) {
   };
 }
 
-function publicWishlistStatus({ participantCount, completedCount, drawActive, revealedCount = 0 }) {
-  const drawPoolCount = drawActive ? completedCount : participantCount;
+function publicWishlistStatus({ participantCount, completedCount, drawActive, drawParticipantCount = completedCount, revealedCount = 0 }) {
+  const drawPoolCount = drawActive ? drawParticipantCount : participantCount;
   return {
     participantCount,
     completedCount,
@@ -528,12 +528,15 @@ async function getMyWishlistState(db, uid) {
     ]);
     const ownEntry = ownDocuments.get(`myWishlistEntries/${uid}`);
     const draw = ownDocuments.get("myWishlistDraws/current");
+    const entryDocuments = await db.batchGet(participantIds.map((userId) => `myWishlistEntries/${userId}`), transaction);
+    const entries = new Map([...entryDocuments].map(([path, entry]) => [path.split("/").at(-1), entry]));
+    const progress = wishlistProgress(participantIds, entries);
     const state = {
       nickname: ownEntry?.nickname ?? "",
       wishlist: ownEntry?.wishlist ?? [],
-      participantCount: participantIds.length,
-      completedCount: 0,
-      ready: false,
+      participantCount: progress.participantCount,
+      completedCount: progress.completedCount,
+      ready: progress.ready,
       drawActive: Boolean(draw),
       isParticipant: participantIds.includes(uid),
       revealed: null,
@@ -541,8 +544,7 @@ async function getMyWishlistState(db, uid) {
 
     if (draw) {
       const drawParticipantIds = Array.isArray(draw.participantIds) ? draw.participantIds : [];
-      state.participantCount = draw.specifiedUserCount ?? drawParticipantIds.length;
-      state.completedCount = draw.entryCount ?? drawParticipantIds.length;
+      state.participantCount = draw.specifiedUserCount ?? progress.participantCount;
       state.ready = true;
       state.isParticipant = drawParticipantIds.includes(uid);
       if (state.isParticipant) {
@@ -552,12 +554,18 @@ async function getMyWishlistState(db, uid) {
           if (snapshot) state.revealed = revealedWishlist(assignment, snapshot);
         }
       }
-      return { result: state, writes: [] };
+      return {
+        result: state,
+        writes: [writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({
+          participantCount: state.participantCount,
+          completedCount: progress.completedCount,
+          drawActive: true,
+          drawParticipantCount: draw.entryCount ?? drawParticipantIds.length,
+          revealedCount: draw.revealedCount ?? 0,
+        }))],
+      };
     }
 
-    const entryDocuments = await db.batchGet(participantIds.map((userId) => `myWishlistEntries/${userId}`), transaction);
-    const entries = new Map([...entryDocuments].map(([path, entry]) => [path.split("/").at(-1), entry]));
-    const progress = wishlistProgress(participantIds, entries);
     return {
       result: { ...state, ...progress },
       writes: [writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({ ...progress, drawActive: false }))],
@@ -611,9 +619,19 @@ async function saveMyWishlist(db, uid, requestData) {
       writeDocument(db, `myWishlistEntries/${uid}`, entry),
       writeDocument(db, `myWishlistParticipants/${uid}`, participant),
     ];
-    if (!draw) {
-      const progressEntries = new Map([[uid, entry], ...otherParticipants]);
-      const progress = wishlistProgress(participantIds, progressEntries);
+    const otherEntryDocuments = await db.batchGet(otherIds.map((userId) => `myWishlistEntries/${userId}`), transaction);
+    const progressEntries = new Map([[uid, entry], ...[...otherEntryDocuments].map(([path, savedEntry]) => [path.split("/").at(-1), savedEntry])]);
+    const progress = wishlistProgress(participantIds, progressEntries);
+    if (draw) {
+      const drawParticipantIds = Array.isArray(draw.participantIds) ? draw.participantIds : [];
+      writes.push(writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({
+        participantCount: draw.specifiedUserCount ?? progress.participantCount,
+        completedCount: progress.completedCount,
+        drawActive: true,
+        drawParticipantCount: draw.entryCount ?? drawParticipantIds.length,
+        revealedCount: draw.revealedCount ?? 0,
+      })));
+    } else {
       writes.push(writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({ ...progress, drawActive: false })));
     }
     return {
@@ -644,10 +662,15 @@ async function revealElfster(db, uid) {
       const revealedCount = (draw.revealedCount ?? 0) + 1;
       const changedAssignment = { ...assignment, revealed: true, revealedAt: new Date() };
       const changedDraw = { ...draw, revealedCount, remainingCount: participantIds.length - revealedCount };
+      const eligibleIds = await getWishlistParticipants(db, transaction);
+      const entryDocuments = await db.batchGet(eligibleIds.map((userId) => `myWishlistEntries/${userId}`), transaction);
+      const entries = new Map([...entryDocuments].map(([path, entry]) => [path.split("/").at(-1), entry]));
+      const progress = wishlistProgress(eligibleIds, entries);
       const status = publicWishlistStatus({
-        participantCount: draw.specifiedUserCount ?? participantIds.length,
-        completedCount: draw.entryCount ?? participantIds.length,
+        participantCount: draw.specifiedUserCount ?? progress.participantCount,
+        completedCount: progress.completedCount,
         drawActive: true,
+        drawParticipantCount: draw.entryCount ?? participantIds.length,
         revealedCount,
       });
       return {

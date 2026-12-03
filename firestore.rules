@@ -286,6 +286,19 @@ service cloud.firestore {
     function ownerUnitMatchesSignedIn(data) {
       return sameTextIgnoreCase(data.get("ownerUnit", ""), signedInUnit());
     }
+    function ntaOwnerUnitMatchesSignedIn(data) {
+      let profile = get(currentUserPath()).data;
+      let version = profile.get("profileFieldsVersion", 0);
+      let assignment = profileAssignment(profile);
+      let normalizedAssignment = version < 4 && assignment == "GAD" ? "Gender and Development"
+        : version < 4 && assignment == "HVCDP Program" ? "HVCD Program"
+        : version < 4 && assignment == "NUPAP" ? "NUPA Program"
+        : version < 4 && assignment == "Halal Project" ? "Halal Projects"
+        : assignment == "Administrative Division" ? "Administrative and Finance Division"
+        : assignment;
+      return sameTextIgnoreCase(data.get("ownerUnit", ""), normalizedAssignment)
+        || sameTextIgnoreCase(data.get("ownerUnit", ""), profileDivision(profile));
+    }
     function isCleaningTaskUnit(unit) {
       return unit in ["AGRISTAT", "AMIA", "DRRM"];
     }
@@ -967,7 +980,11 @@ service cloud.firestore {
         && isFodSignatureTransition("chief", "chiefSignerId", "", signatureKey, profileUrlKey, nextStage, true);
     }
     function isFodNtaWorkflowOwner() {
-      return isFodCalendarRegularOwner(get(currentUserPath()).data);
+      let profile = get(currentUserPath()).data;
+      return isRegularSpecialOrderOwner(profile)
+        && (isFodCalendarRegularOwner(profile)
+          || (isFodDivisionOffice(profile)
+            && profileAssignment(profile) in ["AGRISTAT", "AMIA", "DRRM"]));
     }
     function ntaSignatoryDesignation(profile) {
       let designation = profile.get("designation", "");
@@ -1004,25 +1021,25 @@ service cloud.firestore {
           || (designation == "OIC" && selectedDesignation.matches("^OIC, .+$")));
     }
     function validFodNtaWorkflow(data) {
-      let ownerProfile = get(currentUserPath()).data;
+      let initialSignerId = data.get("initialSignerId", "");
+      let chiefSignerId = data.get("chiefSignerId", "");
+      let initialSignerPath = /databases/$(database)/documents/users/$(initialSignerId);
+      let chiefSignerPath = /databases/$(database)/documents/users/$(chiefSignerId);
       return data.get("approvalWorkflow", "") == "fod"
         && data.get("approvalStage", "") == "owner-send"
         && data.get("ownerOffice", "") == "Division"
         && data.get("ownerDivision", "") == "Field Operations Division"
         && data.get("ownerUnit", "") is string
         && data.get("ownerUnit", "").lower() in ["agristat", "amia", "drrm"]
-        && isFodDivisionOffice(ownerProfile)
-        && sameTextIgnoreCase(data.get("ownerUnit", ""), profileAssignment(ownerProfile))
-        && isRegularSpecialOrderOwner(ownerProfile)
-        && data.get("initialSignerId", "") is string
-        && data.get("initialSignerId", "").size() > 0
-        && data.get("initialSignerId", "").size() <= 128
-        && exists(/databases/$(database)/documents/users/$(data.initialSignerId))
-        && data.get("chiefSignerId", "") is string
-        && data.get("chiefSignerId", "").size() > 0
-        && data.get("chiefSignerId", "").size() <= 128
-        && exists(/databases/$(database)/documents/users/$(data.chiefSignerId))
-        && data.initialSignerId != data.chiefSignerId
+        && initialSignerId is string
+        && initialSignerId.size() > 0
+        && initialSignerId.size() <= 128
+        && exists(initialSignerPath)
+        && chiefSignerId is string
+        && chiefSignerId.size() > 0
+        && chiefSignerId.size() <= 128
+        && exists(chiefSignerPath)
+        && initialSignerId != chiefSignerId
         && data.get("affixInitialSignature", "") == "No"
         && !data.keys().hasAny(["affixInitialSignatureURL", "affixInitialSignatureName", "affixInitialSignatureAt", "affixSignature", "affixSignatureURL", "affixSignatureName", "affixSignatureAt"]);
     }
@@ -2202,7 +2219,7 @@ service cloud.firestore {
         || isFodSoInitialSigner(resource.data)
         || isFodSoChiefSigner(resource.data);
       allow create: if isVerifiedUser() && request.resource.data.ownerId == request.auth.uid
-        && ownerUnitMatchesSignedIn(request.resource.data)
+        && ntaOwnerUnitMatchesSignedIn(request.resource.data)
         && validNtaSignatory(request.resource.data)
         && (isFodNtaWorkflowOwner()
           ? validFodNtaWorkflow(request.resource.data)

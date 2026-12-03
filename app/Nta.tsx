@@ -3,8 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import type { User } from "firebase/auth";
-import { db } from "@/lib/firebase";
+import { db, functions } from "@/lib/firebase";
 import { accountDesignation, accountProfileSelection } from "@/lib/account-profile";
 import NameSearchSelect from "./NameSearchSelect";
 import { loadPdfTools } from "@/lib/pdf-tools";
@@ -86,6 +87,17 @@ const normalizePersonnelName = (value: string) => value.normalize("NFKC").trim()
 const initialBatch = (): NtaBatch => ({ number: "1", dateFrom: "", dateTo: "", timeFrom: "08:00", timeTo: "17:00", venueType: "physical", venue: "", link: "", attendees: [{ name: "", position: "", office: "", unit: "", userId: "", manual: false }] });
 type NtaWorkflowAccount = { userId: string; name: string; designation: string; unit: string; position: string; office: string; division: string };
 type NtaWorkflowAccounts = { head: NtaWorkflowAccount | null; chief: NtaWorkflowAccount | null; signatories: NtaWorkflowAccount[] };
+type FodNtaCreateResult = { ntaId: string; initialSignerId: string; chiefSignerId: string; signatoryName: string; signatoryDesignation: string; ownerOffice: string; ownerDivision: string; ownerUnit: string; recipientIds: string[] };
+
+async function createFodNtaDocument(ntaId: string, record: object): Promise<FodNtaCreateResult> {
+  if (!functions) throw new Error("Notice to Attend service is unavailable.");
+  const serializableRecord = { ...(record as Record<string, unknown>) };
+  delete serializableRecord.createdAt;
+  const create = httpsCallable<{ ntaId: string; record: Record<string, unknown> }, FodNtaCreateResult>(functions, "createFodNta");
+  const response = await create({ ntaId, record: serializableRecord });
+  if (response.data.ntaId !== ntaId) throw new Error("Notice to Attend service returned an unexpected record ID.");
+  return response.data;
+}
 
 const isFodNtaWorkflowScope = (ownerRole: string, office: string, division: string, unit: string) => ["regular", "user"].includes(ownerRole.trim().toLowerCase()) && office === "Division" && division === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(unit);
 const hasNtaSignature = (record: Pick<NtaRecord, "affixInitialSignature" | "affixInitialSignatureURL" | "affixSignature" | "affixSignatureURL">) =>
@@ -263,12 +275,40 @@ function NtaForm({ user, ownerRole, office, division, unit, onSaved, onCancel }:
         ? { ...common, to: to.trim(), toUserId: manualRecipient ? "" : toUserId, positionDesignation: positionDesignation.trim(), dateFrom: submittedDateFrom, dateTo: submittedDateTo, timeFrom: submittedTimeFrom, timeTo: submittedTimeTo, venueType, venue: submittedVenue, link: venueType === "virtual" ? link.trim() : "" }
         : { ...common, batches: batches.map((batch) => ({ ...batch, venue: batch.venue.trim(), link: batch.venueType === "virtual" ? batch.link.trim() : "", attendees: batch.attendees.map((attendee) => { const selectedPerson = attendee.manual ? undefined : personnel.find((person) => person.userId === attendee.userId); return { ...attendee, userId: attendee.manual ? "" : attendee.userId ?? "", name: attendee.manual ? attendee.name.trim() : selectedPerson?.name ?? attendee.name.trim(), position: attendee.manual ? attendee.position?.trim() ?? "" : selectedPerson?.position ?? attendee.position?.trim() ?? "", unit: attendee.manual ? attendee.unit?.trim() ?? "" : selectedPerson?.unit ?? attendee.unit?.trim() ?? "" }; }) })) };
       const recordRef = doc(collection(firestore, "ntaRecords"));
-      const recordBatch = writeBatch(firestore);
-      recordBatch.set(recordRef, data);
-      await recordBatch.commit();
+      let savedData: Record<string, unknown> = data;
+      let savedRecipientIds = recipientIds;
+      if (ownerWorkflowScope) {
+        await user.getIdToken(true);
+        const routed = await createFodNtaDocument(recordRef.id, data);
+        savedRecipientIds = routed.recipientIds;
+        savedData = {
+          ...data,
+          signatoryName: routed.signatoryName,
+          signatoryDesignation: routed.signatoryDesignation,
+          ownerOffice: routed.ownerOffice,
+          ownerDivision: routed.ownerDivision,
+          ownerUnit: routed.ownerUnit,
+          initialSignerId: routed.initialSignerId,
+          chiefSignerId: routed.chiefSignerId,
+          recipientIds: routed.recipientIds,
+        };
+      } else {
+        const createRecord = async () => {
+          const recordBatch = writeBatch(firestore);
+          recordBatch.set(recordRef, data);
+          await recordBatch.commit();
+        };
+        try { await createRecord(); }
+        catch (cause) {
+          const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+          if (code !== "permission-denied") throw cause;
+          await user.getIdToken(true);
+          await createRecord();
+        }
+      }
       const notificationBatch = writeBatch(firestore);
       let notificationCount = 0;
-      recipientIds.forEach((recipientId) => {
+      savedRecipientIds.forEach((recipientId) => {
         const schedules = schedulesByRecipient.get(recipientId) ?? [];
         const notification = makeDocumentNotification(firestore, { recipientId, ownerId: user.uid, documentId: recordRef.id, documentType: "Notice to Attend", activityTitle: data.activityTitle, schedules });
         notificationBatch.set(notification.reference, notification.data);
@@ -282,9 +322,15 @@ function NtaForm({ user, ownerRole, office, division, unit, onSaved, onCancel }:
           console.error("NTA saved, but its notifications could not be queued.", notificationError);
         }
       }
-      onSaved({ id: recordRef.id, ...data, createdAt: undefined } as NtaRecord, notificationWarning);
+      onSaved({ id: recordRef.id, ...savedData, createdAt: undefined } as NtaRecord, notificationWarning);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to save Notice to Attend.");
+      const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+      let verifiedClaim: boolean | null = null;
+      try { verifiedClaim = (await user.getIdTokenResult()).claims.email_verified === true; } catch { /* Keep the original save error. */ }
+      const message = cause instanceof Error ? cause.message : "Unable to save Notice to Attend.";
+      const diagnostic = process.env.NODE_ENV === "development" ? ` [NTA create; ${code || "unknown error"}; emailVerified=${verifiedClaim}]` : "";
+      console.warn("NTA create failed.", { code, verifiedClaim, error: cause });
+      setError(`${message}${diagnostic}`);
     } finally { setBusy(false); }
   }
 
