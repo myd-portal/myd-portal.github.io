@@ -288,7 +288,7 @@ export function MyWishlist({ user, role, office, division, unit, designation }: 
         <div><strong>{completedCount} of {participantCount}</strong><span>specified users have saved a wishlist</span></div>
         <p>{drawActive
           ? state?.isParticipant === false
-            ? "The current draw is locked. You can save your wishlist for a later draw, but it will not change current matches."
+            ? "Your account is not part of the active draw. You can save your wishlist for the next draw; current matches will not change."
             : "The Elfster draw is active. Wishlists are locked while matches are revealed."
           : participantCount < 2
             ? "At least two eligible users are needed before Reveal Elfster can open."
@@ -298,8 +298,6 @@ export function MyWishlist({ user, role, office, division, unit, designation }: 
       </section>
 
       {state ? <>
-      {drawActive && state?.isParticipant === false && <p className="my-wishlist-message" role="status">A draw is already active, and your account was not part of its participants. You can save your wishlist for a later draw; this will not change current matches.</p>}
-
       {(!drawActive || state?.isParticipant === false) && <>
         <section className="my-wishlist-card">
           <h3>Your nickname</h3>
