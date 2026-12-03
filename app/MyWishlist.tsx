@@ -288,7 +288,7 @@ export function MyWishlist({ user, role, office, division, unit, designation }: 
         <div><strong>{completedCount} of {participantCount}</strong><span>specified users have saved a wishlist</span></div>
         <p>{drawActive
           ? state?.isParticipant === false
-            ? "Your account is not part of the active draw. You can save your wishlist for the next draw; current matches will not change."
+            ? "Save a complete wishlist to join the active draw. Matches already revealed will stay the same."
             : "The Elfster draw is active. Wishlists are locked while matches are revealed."
           : participantCount < 2
             ? "At least two eligible users are needed before Reveal Elfster can open."

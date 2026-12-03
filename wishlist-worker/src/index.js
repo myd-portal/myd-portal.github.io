@@ -376,6 +376,14 @@ function writeDocument(db, path, value, exists) {
   };
 }
 
+function patchDocument(db, path, value, fieldPaths, exists = true) {
+  return {
+    update: { name: db.documentName(path), fields: encodeFirestoreFields(value) },
+    updateMask: { fieldPaths },
+    currentDocument: { exists },
+  };
+}
+
 async function runTransaction(db, operation) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const transaction = await db.beginTransaction();
@@ -736,6 +744,54 @@ function createElfsterAssignments(participantIds) {
   return new Map(cycle.map((userId, index) => [userId, cycle[(index + 1) % cycle.length]]));
 }
 
+function createElfsterAssignmentsPreserving(participantIds, fixedAssignments) {
+  if (participantIds.length < 2) {
+    throw new WishlistError("failed-precondition", "At least two users must enter a wishlist before the reveal can begin.", 412);
+  }
+  const participants = new Set(participantIds);
+  const following = new Map();
+  const previous = new Map();
+  for (const [userId, targetId] of fixedAssignments) {
+    if (!participants.has(userId) || !participants.has(targetId) || userId === targetId
+      || following.has(userId) || previous.has(targetId)) {
+      throw new WishlistError("failed-precondition", "The active draw has conflicting revealed matches and cannot be expanded safely.", 412);
+    }
+    following.set(userId, targetId);
+    previous.set(targetId, userId);
+  }
+
+  const paths = [];
+  const visited = new Set();
+  for (const userId of participantIds) {
+    if (previous.has(userId) || visited.has(userId)) continue;
+    const path = [];
+    let current = userId;
+    while (current && !visited.has(current)) {
+      path.push(current);
+      visited.add(current);
+      current = following.get(current);
+    }
+    if (current) {
+      throw new WishlistError("failed-precondition", "The active draw has conflicting revealed matches and cannot be expanded safely.", 412);
+    }
+    paths.push(path);
+  }
+  if (visited.size !== participants.size) {
+    throw new WishlistError("failed-precondition", "The active draw has conflicting revealed matches and cannot be expanded safely.", 412);
+  }
+  for (let index = paths.length - 1; index > 0; index -= 1) {
+    const otherIndex = randomInt(index + 1);
+    [paths[index], paths[otherIndex]] = [paths[otherIndex], paths[index]];
+  }
+
+  const assignments = new Map();
+  paths.forEach((path, index) => {
+    for (let item = 0; item < path.length - 1; item += 1) assignments.set(path[item], path[item + 1]);
+    assignments.set(path[path.length - 1], paths[(index + 1) % paths.length][0]);
+  });
+  return assignments;
+}
+
 function randomInt(maxExclusive) {
   const range = 0x100000000;
   const limit = range - (range % maxExclusive);
@@ -792,7 +848,7 @@ async function getMyWishlistState(db, uid) {
           participantCount: state.participantCount,
           completedCount: progress.completedCount,
           drawActive: true,
-          drawParticipantCount: draw.entryCount ?? drawParticipantIds.length,
+          drawParticipantCount: drawParticipantIds.length,
           revealedCount: draw.revealedCount ?? 0,
         }))],
       };
@@ -855,13 +911,67 @@ async function saveMyWishlist(db, uid, requestData) {
     const progressEntries = new Map([[uid, entry], ...[...otherEntryDocuments].map(([path, savedEntry]) => [path.split("/").at(-1), savedEntry])]);
     const progress = wishlistProgress(participantIds, progressEntries);
     if (draw) {
-      const drawParticipantIds = Array.isArray(draw.participantIds) ? draw.participantIds : [];
+      const existingDrawIds = [...new Set(Array.isArray(draw.participantIds) ? draw.participantIds : [])];
+      const existingDrawIdSet = new Set(existingDrawIds);
+      const completedIds = participantIds.filter((userId) => wishlistEntryIsComplete(progressEntries.get(userId)));
+      const activeDrawIds = [...new Set([...existingDrawIds, ...completedIds])].sort((first, second) => first.localeCompare(second));
+      const addedIds = activeDrawIds.filter((userId) => !existingDrawIdSet.has(userId));
+      let revealedCount = draw.revealedCount ?? 0;
+
+      if (addedIds.length) {
+        if (activeDrawIds.length > 200) {
+          throw new WishlistError("resource-exhausted", "This Elfster draw has more than 200 participants. Contact the system administrator.", 429);
+        }
+        const assignmentDocuments = await db.batchGet(existingDrawIds.map((userId) => `myWishlistDraws/current/assignments/${userId}`), transaction);
+        const existingAssignments = new Map([...assignmentDocuments].map(([path, assignment]) => [path.split("/").at(-1), assignment]));
+        const fixedAssignments = new Map();
+        for (const [userId, assignment] of existingAssignments) {
+          if (assignment?.revealed === true) {
+            if (typeof assignment.targetId !== "string") {
+              throw new WishlistError("failed-precondition", "A revealed Elfster match is missing its assignment and the active draw cannot be expanded safely.", 412);
+            }
+            fixedAssignments.set(userId, assignment.targetId);
+          }
+        }
+        if (fixedAssignments.size !== (draw.revealedCount ?? 0)) {
+          throw new WishlistError("failed-precondition", "The active draw reveal count is inconsistent and cannot be expanded safely.", 412);
+        }
+        const assignments = createElfsterAssignmentsPreserving(activeDrawIds, fixedAssignments);
+        revealedCount = fixedAssignments.size;
+        for (const userId of existingDrawIds) {
+          if (fixedAssignments.has(userId)) continue;
+          const assignmentPath = `myWishlistDraws/current/assignments/${userId}`;
+          const assignment = { targetId: assignments.get(userId), cycleId: "current", revealed: false, revealedAt: null };
+          writes.push(existingAssignments.has(userId)
+            ? patchDocument(db, assignmentPath, { targetId: assignment.targetId }, ["targetId"])
+            : writeDocument(db, assignmentPath, assignment, false));
+        }
+        for (const userId of addedIds) {
+          const savedEntry = progressEntries.get(userId);
+          writes.push(writeDocument(db, `myWishlistDraws/current/assignments/${userId}`, {
+            targetId: assignments.get(userId), cycleId: "current", revealed: false, revealedAt: null,
+          }));
+          writes.push(writeDocument(db, `myWishlistDraws/current/snapshots/${userId}`, {
+            nickname: savedEntry.nickname,
+            wishlist: savedEntry.wishlist,
+          }));
+        }
+      }
+
+      const specifiedUserCount = draw.specifiedUserCount ?? progress.participantCount;
+      writes.push(patchDocument(db, "myWishlistDraws/current", {
+        participantIds: activeDrawIds,
+        specifiedUserCount,
+        entryCount: activeDrawIds.length,
+        revealedCount,
+        remainingCount: Math.max(0, activeDrawIds.length - revealedCount),
+      }, ["participantIds", "specifiedUserCount", "entryCount", "revealedCount", "remainingCount", "id"]));
       writes.push(writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({
-        participantCount: draw.specifiedUserCount ?? progress.participantCount,
+        participantCount: specifiedUserCount,
         completedCount: progress.completedCount,
         drawActive: true,
-        drawParticipantCount: draw.entryCount ?? drawParticipantIds.length,
-        revealedCount: draw.revealedCount ?? 0,
+        drawParticipantCount: activeDrawIds.length,
+        revealedCount,
       })));
     } else {
       writes.push(writeDocument(db, "myWishlistStatus/current", publicWishlistStatus({ ...progress, drawActive: false })));
@@ -892,8 +1002,8 @@ async function revealElfster(db, uid) {
         return { result: { ...revealedWishlist(assignment, snapshot), alreadyRevealed: true }, writes: [] };
       }
       const revealedCount = (draw.revealedCount ?? 0) + 1;
-      const changedAssignment = { ...assignment, revealed: true, revealedAt: new Date() };
-      const changedDraw = { ...draw, revealedCount, remainingCount: participantIds.length - revealedCount };
+      const changedAssignment = { targetId: assignment.targetId, cycleId: assignment.cycleId ?? "current", revealed: true, revealedAt: new Date() };
+      const changedDraw = { revealedCount, remainingCount: Math.max(0, participantIds.length - revealedCount) };
       const eligibleIds = await getWishlistParticipants(db, transaction);
       const entryDocuments = await db.batchGet(eligibleIds.map((userId) => `myWishlistEntries/${userId}`), transaction);
       const entries = new Map([...entryDocuments].map(([path, entry]) => [path.split("/").at(-1), entry]));
@@ -902,14 +1012,14 @@ async function revealElfster(db, uid) {
         participantCount: draw.specifiedUserCount ?? progress.participantCount,
         completedCount: progress.completedCount,
         drawActive: true,
-        drawParticipantCount: draw.entryCount ?? participantIds.length,
+        drawParticipantCount: participantIds.length,
         revealedCount,
       });
       return {
         result: { ...revealedWishlist(assignment, snapshot), alreadyRevealed: false },
         writes: [
           writeDocument(db, `myWishlistDraws/current/assignments/${uid}`, changedAssignment, true),
-          writeDocument(db, "myWishlistDraws/current", changedDraw, true),
+          patchDocument(db, "myWishlistDraws/current", changedDraw, ["revealedCount", "remainingCount"]),
           writeDocument(db, "myWishlistStatus/current", status),
         ],
       };
