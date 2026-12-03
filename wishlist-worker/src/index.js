@@ -30,11 +30,12 @@ class FirestoreError extends Error {
   }
 }
 
-function jsonResponse(request, env, body, status = 200) {
+function jsonResponse(request, env, body, status = 200, extraHeaders = {}) {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     Vary: "Origin",
+    ...extraHeaders,
   });
   const origin = request.headers.get("Origin");
   if (origin && getAllowedOrigins(env).has(origin)) {
@@ -42,6 +43,7 @@ function jsonResponse(request, env, body, status = 200) {
     headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
     headers.set("Access-Control-Max-Age", "86400");
+    headers.set("Access-Control-Expose-Headers", "Retry-After");
   }
   return new Response(JSON.stringify(body), { status, headers });
 }
@@ -253,24 +255,41 @@ class FirestoreClient {
 
   async request(suffix, body) {
     const token = await serviceAccountAccessToken(this.env);
-    let response;
-    try {
-      response = await fetch(`${this.base}${suffix}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
-    } catch {
-      throw new WishlistError("unavailable", "The wishlist database is temporarily unavailable. Try again.", 503);
+    const requestBody = JSON.stringify(body);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let response;
+      try {
+        response = await fetch(`${this.base}${suffix}`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: requestBody,
+        });
+      } catch {
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
+          continue;
+        }
+        throw new WishlistError("unavailable", "The wishlist database is temporarily unavailable. Try again.", 503);
+      }
+
+      const result = await parseJsonResponse(response);
+      if (response.ok) return result;
+
+      const error = new FirestoreError(response.status, result?.error?.status, result?.error?.message);
+      if (attempt < 2 && (response.status === 429 || response.status === 503 || response.status >= 500)) {
+        const retryAfter = Number(response.headers.get("Retry-After"));
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 2000)
+          : 250 * (2 ** attempt);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
     }
-    const result = await parseJsonResponse(response);
-    if (!response.ok) {
-      throw new FirestoreError(response.status, result?.error?.status, result?.error?.message);
-    }
-    return result;
+    throw new WishlistError("unavailable", "The wishlist database is temporarily unavailable. Try again.", 503);
   }
 
   async get(path, transaction) {
@@ -1118,7 +1137,7 @@ async function readRequestData(request) {
 function errorResponse(request, env, cause) {
   const error = mapFirestoreError(cause);
   if (error instanceof WishlistError) {
-    return jsonResponse(request, env, { error: { code: error.code, message: error.message } }, error.httpStatus);
+    return jsonResponse(request, env, { error: { code: error.code, message: error.message } }, error.httpStatus, error.httpStatus === 429 ? { "Retry-After": "1" } : {});
   }
   console.error("[myWishlist] Unexpected request failure", error?.name || "Error", error?.message || "Unknown error");
   return jsonResponse(request, env, {

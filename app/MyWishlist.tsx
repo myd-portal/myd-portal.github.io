@@ -49,7 +49,13 @@ function isRetryableWishlistRequest(cause: unknown) {
   const error = cause as WishlistApiError | null;
   return (error?.code === "functions/internal" && /^internal \[0\]$/i.test(error.message))
     || error?.code === "wishlist/unavailable"
-    || error?.code === "functions/unavailable";
+    || error?.code === "functions/unavailable"
+    || error?.code === "functions/resource-exhausted";
+}
+
+function wishlistRetryDelay(response: Response | undefined) {
+  const retryAfter = Number(response?.headers.get("Retry-After"));
+  return Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 2000) : 500;
 }
 
 function wishlistErrorMessage(cause: unknown, fallback: string) {
@@ -65,8 +71,8 @@ async function callWishlistApi<Request, ResponseData>(user: User, name: string, 
   if (!apiUrl) throw new Error("The myWishlist service is not configured.");
   const token = await user.getIdToken();
   for (let attempt = 0; ; attempt += 1) {
+    let response: Response | undefined;
     try {
-      let response: Response;
       try {
         response = await fetch(`${apiUrl}/${encodeURIComponent(name)}`, {
           method: "POST",
@@ -94,7 +100,7 @@ async function callWishlistApi<Request, ResponseData>(user: User, name: string, 
       return payload.data as ResponseData;
     } catch (cause) {
       if (attempt > 0 || !isRetryableWishlistRequest(cause)) throw cause;
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, wishlistRetryDelay(response)));
     }
   }
 }
