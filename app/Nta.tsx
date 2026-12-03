@@ -201,14 +201,9 @@ function NtaForm({ user, ownerRole, office, division, unit, onSaved, onCancel }:
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!db) { setError("Database is not configured."); return; }
-    if (!unit) { setError("Your Unit / Program / Project is still loading. Try saving again in a moment."); return; }
     if (!selectedSignatory) { setError("Select a signatory."); return; }
     if (!selectedSignatory?.adminUserId) { setError("Select an available Admin Chief or OIC as the signatory."); return; }
     if (attachmentLink.trim() && !safeAttachmentHref(attachmentLink)) { setError("Enter a valid HTTP or HTTPS attachment link."); return; }
-    if (workflowScope && (!workflowAccounts?.head || !workflowAccounts.chief)) {
-      setError("An active FOD Project Leader and Chief Admin account are required before creating this NTA.");
-      return;
-    }
     const formData = new FormData(event.currentTarget);
     const readField = (name: string, fallback: string) => {
       const submitted = formData.get(name);
@@ -243,15 +238,30 @@ function NtaForm({ user, ownerRole, office, division, unit, onSaved, onCancel }:
       schedulesByRecipient.set(attendee.userId, [...(schedulesByRecipient.get(attendee.userId) ?? []), { dateFrom: batch.dateFrom, dateTo: batch.dateTo, venue: batch.venue.trim() }]);
     }));
     const recipientIds = [...schedulesByRecipient.keys()].filter((id) => id !== user.uid);
-    const workflowFields = workflowScope && workflowAccounts?.head && workflowAccounts.chief
-      ? { approvalWorkflow: "fod" as const, approvalStage: "owner-send" as const, initialSignerId: workflowAccounts.head.userId, chiefSignerId: workflowAccounts.chief.userId, affixInitialSignature: "No" as const }
-      : {};
-    const common = { mode, subject: submittedSubject, activityTitle: submittedActivityTitle, organizer: submittedOrganizer, attachmentLink: attachmentLink.trim(), signatoryName: selectedSignatory.name, signatoryDesignation: selectedSignatory.position, signatoryAdminId: selectedSignatory.adminUserId, recipientIds, ownerId: user.uid, ownerOffice: workflowScope ? "Division" : office, ownerDivision: workflowScope ? "Field Operations Division" : division ?? "", ownerUnit: unit, ...workflowFields, createdAt: serverTimestamp() };
     try {
+      const firestore = db;
+      const ownerProfileSnapshot = await getDoc(doc(firestore, "users", user.uid));
+      if (!ownerProfileSnapshot.exists()) throw new Error("Your account profile could not be loaded. Refresh and try again.");
+      const ownerProfile = ownerProfileSnapshot.data();
+      const ownerScope = accountProfileSelection(ownerProfile);
+      const ownerUnit = ownerScope.unit || ownerScope.assignment;
+      if (!ownerUnit) throw new Error("Your Unit / Program / Project is missing from your account profile.");
+      const ownerWorkflowScope = isFodNtaWorkflowScope(
+        normalizeAccountRole(ownerProfile.accountRole, user.email),
+        ownerScope.office,
+        ownerScope.division,
+        ownerScope.unit,
+      );
+      if (ownerWorkflowScope && (!workflowAccounts?.head || !workflowAccounts.chief)) {
+        throw new Error("An active FOD Project Leader and Chief Admin account are required before creating this NTA.");
+      }
+      const workflowFields = ownerWorkflowScope && workflowAccounts?.head && workflowAccounts.chief
+        ? { approvalWorkflow: "fod" as const, approvalStage: "owner-send" as const, initialSignerId: workflowAccounts.head.userId, chiefSignerId: workflowAccounts.chief.userId, affixInitialSignature: "No" as const }
+        : {};
+      const common = { mode, subject: submittedSubject, activityTitle: submittedActivityTitle, organizer: submittedOrganizer, attachmentLink: attachmentLink.trim(), signatoryName: selectedSignatory.name, signatoryDesignation: selectedSignatory.position, signatoryAdminId: selectedSignatory.adminUserId, recipientIds, ownerId: user.uid, ownerOffice: ownerWorkflowScope ? "Division" : ownerScope.office, ownerDivision: ownerWorkflowScope ? "Field Operations Division" : ownerScope.division, ownerUnit, ...workflowFields, createdAt: serverTimestamp() };
       const data = mode === "individual"
         ? { ...common, to: to.trim(), toUserId: manualRecipient ? "" : toUserId, positionDesignation: positionDesignation.trim(), dateFrom: submittedDateFrom, dateTo: submittedDateTo, timeFrom: submittedTimeFrom, timeTo: submittedTimeTo, venueType, venue: submittedVenue, link: venueType === "virtual" ? link.trim() : "" }
         : { ...common, batches: batches.map((batch) => ({ ...batch, venue: batch.venue.trim(), link: batch.venueType === "virtual" ? batch.link.trim() : "", attendees: batch.attendees.map((attendee) => { const selectedPerson = attendee.manual ? undefined : personnel.find((person) => person.userId === attendee.userId); return { ...attendee, userId: attendee.manual ? "" : attendee.userId ?? "", name: attendee.manual ? attendee.name.trim() : selectedPerson?.name ?? attendee.name.trim(), position: attendee.manual ? attendee.position?.trim() ?? "" : selectedPerson?.position ?? attendee.position?.trim() ?? "", unit: attendee.manual ? attendee.unit?.trim() ?? "" : selectedPerson?.unit ?? attendee.unit?.trim() ?? "" }; }) })) };
-      const firestore = db;
       const recordRef = doc(collection(firestore, "ntaRecords"));
       const recordBatch = writeBatch(firestore);
       recordBatch.set(recordRef, data);
