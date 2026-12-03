@@ -87,7 +87,7 @@ const initialBatch = (): NtaBatch => ({ number: "1", dateFrom: "", dateTo: "", t
 type NtaWorkflowAccount = { userId: string; name: string; designation: string; unit: string; position: string; office: string; division: string };
 type NtaWorkflowAccounts = { head: NtaWorkflowAccount | null; chief: NtaWorkflowAccount | null; signatories: NtaWorkflowAccount[] };
 
-const isFodNtaWorkflowScope = (ownerRole: string, office: string, division: string, unit: string) => ownerRole === "regular" && office === "Division" && division === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(unit);
+const isFodNtaWorkflowScope = (ownerRole: string, office: string, division: string, unit: string) => ["regular", "user"].includes(ownerRole.trim().toLowerCase()) && office === "Division" && division === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(unit);
 const hasNtaSignature = (record: Pick<NtaRecord, "affixInitialSignature" | "affixInitialSignatureURL" | "affixSignature" | "affixSignatureURL">) =>
   record.affixInitialSignature === "Yes" || Boolean(record.affixInitialSignatureURL?.trim()) ||
   record.affixSignature === "Yes" || Boolean(record.affixSignatureURL?.trim());
