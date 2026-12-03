@@ -439,6 +439,238 @@ function optionalText(value, field, maxLength) {
   return value.trim();
 }
 
+function requiredNtaText(value, field, maxLength) {
+  if (typeof value !== "string") throw new WishlistError("invalid-argument", `${field} is required.`, 400);
+  const normalized = value.trim();
+  if (!normalized || normalized.length > maxLength) {
+    throw new WishlistError("invalid-argument", `${field} must be between 1 and ${maxLength} characters.`, 400);
+  }
+  return normalized;
+}
+
+function ntaProfileDesignation(value, requested) {
+  return typeof value === "string" && value.split(";").map((entry) => entry.trim()).includes(requested);
+}
+
+function ntaAccountDesignation(value) {
+  if (ntaProfileDesignation(value, "Chief")) return "Chief";
+  if (ntaProfileDesignation(value, "OIC")) return "OIC";
+  return "";
+}
+
+function ntaOwnerScope(profile) {
+  const version = Number.isFinite(profile.profileFieldsVersion) ? profile.profileFieldsVersion : 0;
+  if (version >= 4) {
+    const office = typeof profile.office === "string" ? profile.office.trim() : "";
+    const division = typeof profile.division === "string" ? profile.division.trim() : "";
+    const unit = typeof profile.unit === "string" ? profile.unit.trim() : "";
+    return office === "Division" && division === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(unit)
+      ? { office, division, unit }
+      : null;
+  }
+
+  const rawOffice = (version >= 2
+    ? (typeof profile.office === "string" && profile.office.trim()) || profile.projectProgram
+    : profile.projectProgram || profile.unit || profile.office);
+  const officeText = typeof rawOffice === "string" ? rawOffice.trim() : "";
+  const office = officeText === "Field Operations Division (ILD)"
+    || ["AGRISTAT", "AMIA", "DRRM"].includes(officeText.toUpperCase())
+    || /^FOD-/i.test(officeText)
+    ? "Field Operations Division"
+    : officeText;
+  let rawAssignment = version >= 3
+    ? profile.assignment
+    : version === 2
+      ? (profile.projectProgram || profile.unit)
+      : (profile.unit || profile.office || profile.projectProgram);
+  let assignment = typeof rawAssignment === "string" ? rawAssignment.trim() : "";
+  if (assignment === "AGRISTAT-AMIA-DRRM") assignment = "";
+  if (/^FOD-(AGRISTAT|AMIA|DRRM)$/i.test(assignment)) assignment = assignment.slice(4).toUpperCase();
+  if (office === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(assignment)) {
+    return { office: "Division", division: "Field Operations Division", unit: assignment };
+  }
+  if (office === "Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(assignment)) {
+    return { office: "Division", division: "Field Operations Division", unit: assignment };
+  }
+  if (office === "Regional Field Office" && assignment === "DRRM") {
+    return { office: "Division", division: "Field Operations Division", unit: assignment };
+  }
+  return null;
+}
+
+function ntaApproverProfile(account, designation) {
+  return typeof account?.accountRole === "string"
+    && account.accountRole.toLowerCase() === "admin"
+    && [undefined, null, "Approved"].includes(account.accountStatus)
+    && account.office === "Division"
+    && account.division === "Field Operations Division"
+    && account.unit === "Field Operations Division"
+    && ntaProfileDesignation(account.designation, designation);
+}
+
+function normalizeNtaBatches(value) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 100) {
+    throw new WishlistError("invalid-argument", "At least one valid NTA schedule is required.", 400);
+  }
+  return value.map((batch, index) => {
+    if (!batch || typeof batch !== "object" || Array.isArray(batch)) {
+      throw new WishlistError("invalid-argument", `Schedule ${index + 1} is invalid.`, 400);
+    }
+    if (batch.venueType !== "physical" && batch.venueType !== "virtual") {
+      throw new WishlistError("invalid-argument", `Schedule ${index + 1} has an invalid venue type.`, 400);
+    }
+    if (!Array.isArray(batch.attendees) || batch.attendees.length === 0 || batch.attendees.length > 200) {
+      throw new WishlistError("invalid-argument", `Schedule ${index + 1} needs at least one attendee.`, 400);
+    }
+    const attendees = batch.attendees.map((attendee, attendeeIndex) => {
+      if (!attendee || typeof attendee !== "object" || Array.isArray(attendee)) {
+        throw new WishlistError("invalid-argument", `Attendee ${attendeeIndex + 1} in schedule ${index + 1} is invalid.`, 400);
+      }
+      return {
+        name: requiredNtaText(attendee.name, "Attendee name", 120),
+        position: optionalText(attendee.position, "Attendee position", 200),
+        office: optionalText(attendee.office, "Attendee office", 200),
+        unit: requiredNtaText(attendee.unit, "Attendee unit", 200),
+        userId: optionalText(attendee.userId, "Attendee user ID", 128),
+        manual: attendee.manual === true,
+      };
+    });
+    return {
+      number: optionalText(batch.number, "Schedule number", 20) || String(index + 1),
+      dateFrom: requiredNtaText(batch.dateFrom, "Start date", 40),
+      dateTo: requiredNtaText(batch.dateTo, "End date", 40),
+      timeFrom: requiredNtaText(batch.timeFrom, "Start time", 20),
+      timeTo: requiredNtaText(batch.timeTo, "End time", 20),
+      venueType: batch.venueType,
+      venue: requiredNtaText(batch.venue, "Venue", 500),
+      link: optionalText(batch.link, "Meeting link", 2048),
+      attendees,
+    };
+  });
+}
+
+async function createFodNta(db, uid, requestData) {
+  const owner = await db.get(`users/${uid}`);
+  if (!owner) throw new WishlistError("failed-precondition", "Your user profile could not be found.", 412);
+  const ownerRole = typeof owner.accountRole === "string" ? owner.accountRole.toLowerCase() : "";
+  const ownerScope = ntaOwnerScope(owner);
+  if (!(["regular", "user"].includes(ownerRole)
+      && [undefined, null, "Approved"].includes(owner.accountStatus)
+      && ownerScope)) {
+    throw new WishlistError("permission-denied", "Only an approved FOD AGRISTAT, DRRM, or AMIA regular account can create this NTA.", 403);
+  }
+
+  const ntaId = requestData.ntaId;
+  if (typeof ntaId !== "string" || !/^[A-Za-z0-9_-]{20}$/.test(ntaId)) {
+    throw new WishlistError("invalid-argument", "A valid Notice to Attend ID is required.", 400);
+  }
+  const input = requestData.record;
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new WishlistError("invalid-argument", "Notice details are required.", 400);
+  }
+  const mode = input.mode;
+  if (!["individual", "batch", "multiple"].includes(mode)) {
+    throw new WishlistError("invalid-argument", "Select a valid notice type.", 400);
+  }
+  const subject = requiredNtaText(input.subject, "Subject", 500);
+  const activityTitle = requiredNtaText(input.activityTitle, "Activity title", 500);
+  const organizer = requiredNtaText(input.organizer, "Organizer or host", 300);
+  const attachmentLink = optionalText(input.attachmentLink, "Attachment Link", 2048);
+  let attachmentUrl;
+  try { if (attachmentLink) attachmentUrl = new URL(attachmentLink); } catch {}
+  if (attachmentLink && (!attachmentUrl || !["http:", "https:"].includes(attachmentUrl.protocol) || !attachmentUrl.hostname)) {
+    throw new WishlistError("invalid-argument", "Attachment Link must be a valid HTTP or HTTPS URL.", 400);
+  }
+
+  const signatoryAdminId = requiredNtaText(input.signatoryAdminId, "Signatory account", 128);
+  const signatory = await db.get(`users/${signatoryAdminId}`);
+  const signatoryDesignation = signatory ? ntaAccountDesignation(signatory.designation) : "";
+  if (!signatory
+      || typeof signatory.accountRole !== "string"
+      || signatory.accountRole.toLowerCase() !== "admin"
+      || ![undefined, null, "Approved"].includes(signatory.accountStatus)
+      || !signatoryDesignation
+      || typeof signatory.name !== "string"
+      || !signatory.name.trim()
+      || signatory.name.trim().length > 120) {
+    throw new WishlistError("failed-precondition", "The selected signatory must be an approved Admin with a Chief or OIC designation.", 412);
+  }
+  const signatoryUnit = [signatory.unit, signatory.assignment, signatory.division, signatory.office]
+    .find((value) => typeof value === "string" && value.trim())?.trim() ?? "";
+  const signatoryPosition = `${signatoryDesignation}${signatoryUnit ? `, ${signatoryUnit}` : ""}`;
+
+  const routeAccounts = (await db.queryUsersByDivision())
+    .sort((first, second) => first.id.localeCompare(second.id));
+  const projectLeader = routeAccounts.find((account) => ntaApproverProfile(account, "AGRISTAT/DRRM/AMIA Project Leader"));
+  const chief = routeAccounts.find((account) => ntaApproverProfile(account, "Chief"));
+  if (!projectLeader) throw new WishlistError("failed-precondition", "An approved Field Operations Division Project Leader Admin account is required.", 412);
+  if (!chief) throw new WishlistError("failed-precondition", "An approved Field Operations Division Chief Admin account is required.", 412);
+  if (projectLeader.id === chief.id || projectLeader.id === uid || chief.id === uid) {
+    throw new WishlistError("failed-precondition", "The NTA approval route must use distinct approver accounts.", 412);
+  }
+
+  const record = {
+    mode,
+    subject,
+    activityTitle,
+    organizer,
+    attachmentLink,
+    signatoryName: signatory.name.trim(),
+    signatoryDesignation: signatoryPosition,
+    signatoryAdminId,
+    ownerId: uid,
+    ownerOffice: ownerScope.office,
+    ownerDivision: ownerScope.division,
+    ownerUnit: ownerScope.unit,
+    approvalWorkflow: "fod",
+    approvalStage: "owner-send",
+    initialSignerId: projectLeader.id,
+    chiefSignerId: chief.id,
+    affixInitialSignature: "No",
+    createdAt: new Date(),
+    recipientIds: [],
+  };
+
+  if (mode === "individual") {
+    if (input.venueType !== "physical" && input.venueType !== "virtual") {
+      throw new WishlistError("invalid-argument", "Select a valid venue type.", 400);
+    }
+    const toUserId = optionalText(input.toUserId, "Personnel user ID", 128);
+    Object.assign(record, {
+      to: requiredNtaText(input.to, "Personnel name", 120),
+      toUserId,
+      positionDesignation: requiredNtaText(input.positionDesignation, "Personnel position", 200),
+      dateFrom: requiredNtaText(input.dateFrom, "Start date", 40),
+      dateTo: requiredNtaText(input.dateTo, "End date", 40),
+      timeFrom: requiredNtaText(input.timeFrom, "Start time", 20),
+      timeTo: requiredNtaText(input.timeTo, "End time", 20),
+      venueType: input.venueType,
+      venue: requiredNtaText(input.venue, "Venue", 500),
+      link: optionalText(input.link, "Meeting link", 2048),
+    });
+    if (toUserId && toUserId !== uid) record.recipientIds = [toUserId];
+  } else {
+    const batches = normalizeNtaBatches(input.batches);
+    record.batches = batches;
+    record.recipientIds = [...new Set(batches.flatMap((batch) => batch.attendees.map((attendee) => attendee.userId)).filter((userId) => userId && userId !== uid))];
+  }
+
+  await db.request(":commit", {
+    writes: [writeDocument(db, `ntaRecords/${ntaId}`, record, false)],
+  });
+  return {
+    ntaId,
+    initialSignerId: projectLeader.id,
+    chiefSignerId: chief.id,
+    signatoryName: signatory.name.trim(),
+    signatoryDesignation: signatoryPosition,
+    ownerOffice: ownerScope.office,
+    ownerDivision: ownerScope.division,
+    ownerUnit: ownerScope.unit,
+    recipientIds: record.recipientIds,
+  };
+}
+
 function normalizeWishlistItems(items) {
   if (items === undefined) return undefined;
   if (!Array.isArray(items) || items.length < 1 || items.length > 20) {
@@ -794,8 +1026,8 @@ export default {
     }
 
     const action = new URL(request.url).pathname.split("/").filter(Boolean).at(-1);
-    if (!["getMyWishlistState", "saveMyWishlist", "revealElfster"].includes(action)) {
-      return errorResponse(request, env, new WishlistError("not-found", "This myWishlist action was not found.", 404));
+    if (!["getMyWishlistState", "saveMyWishlist", "revealElfster", "createFodNta"].includes(action)) {
+      return errorResponse(request, env, new WishlistError("not-found", "This service action was not found.", 404));
     }
 
     try {
@@ -805,11 +1037,16 @@ export default {
       const data = await readRequestData(request);
       const projectId = env.FIREBASE_PROJECT_ID;
       const db = new FirestoreClient(env);
-      const { uid } = await requireWishlistUser(db, request, projectId);
       let result;
-      if (action === "getMyWishlistState") result = await getMyWishlistState(db, uid);
-      else if (action === "saveMyWishlist") result = await saveMyWishlist(db, uid, data);
-      else result = await revealElfster(db, uid);
+      if (action === "createFodNta") {
+        const identity = await verifyFirebaseIdToken(request, projectId);
+        result = await createFodNta(db, identity.uid, data);
+      } else {
+        const { uid } = await requireWishlistUser(db, request, projectId);
+        if (action === "getMyWishlistState") result = await getMyWishlistState(db, uid);
+        else if (action === "saveMyWishlist") result = await saveMyWishlist(db, uid, data);
+        else result = await revealElfster(db, uid);
+      }
       return jsonResponse(request, env, { data: result });
     } catch (cause) {
       return errorResponse(request, env, cause);

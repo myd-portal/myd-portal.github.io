@@ -3,9 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
 import type { User } from "firebase/auth";
-import { db, functions } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { accountDesignation, accountProfileSelection } from "@/lib/account-profile";
 import NameSearchSelect from "./NameSearchSelect";
 import { loadPdfTools } from "@/lib/pdf-tools";
@@ -89,14 +88,29 @@ type NtaWorkflowAccount = { userId: string; name: string; designation: string; u
 type NtaWorkflowAccounts = { head: NtaWorkflowAccount | null; chief: NtaWorkflowAccount | null; signatories: NtaWorkflowAccount[] };
 type FodNtaCreateResult = { ntaId: string; initialSignerId: string; chiefSignerId: string; signatoryName: string; signatoryDesignation: string; ownerOffice: string; ownerDivision: string; ownerUnit: string; recipientIds: string[] };
 
-async function createFodNtaDocument(ntaId: string, record: object): Promise<FodNtaCreateResult> {
-  if (!functions) throw new Error("Notice to Attend service is unavailable.");
+async function createFodNtaDocument(user: User, ntaId: string, record: object): Promise<FodNtaCreateResult> {
+  const apiUrl = process.env.NEXT_PUBLIC_WISHLIST_API_URL?.replace(/\/+$/, "");
+  if (!apiUrl) throw new Error("Notice to Attend service is not configured.");
   const serializableRecord = { ...(record as Record<string, unknown>) };
   delete serializableRecord.createdAt;
-  const create = httpsCallable<{ ntaId: string; record: Record<string, unknown> }, FodNtaCreateResult>(functions, "createFodNta");
-  const response = await create({ ntaId, record: serializableRecord });
-  if (response.data.ntaId !== ntaId) throw new Error("Notice to Attend service returned an unexpected record ID.");
-  return response.data;
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/createFodNta`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await user.getIdToken(true)}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ntaId, record: serializableRecord }),
+    });
+  } catch {
+    throw new Error("The Notice to Attend service is unavailable. Try again.");
+  }
+  const payload = await response.json().catch(() => null) as { data?: FodNtaCreateResult; error?: { code?: string; message?: string } } | null;
+  if (!response.ok) {
+    const error = new Error(payload?.error?.message || "The Notice to Attend service could not save this record.") as Error & { code?: string };
+    error.code = payload?.error?.code || "internal";
+    throw error;
+  }
+  if (!payload?.data || payload.data.ntaId !== ntaId) throw new Error("Notice to Attend service returned an unexpected record ID.");
+  return payload.data;
 }
 
 const isFodNtaWorkflowScope = (ownerRole: string, office: string, division: string, unit: string) => ["regular", "user"].includes(ownerRole.trim().toLowerCase()) && office === "Division" && division === "Field Operations Division" && ["AGRISTAT", "AMIA", "DRRM"].includes(unit);
@@ -279,7 +293,7 @@ function NtaForm({ user, ownerRole, office, division, unit, onSaved, onCancel }:
       let savedRecipientIds = recipientIds;
       if (ownerWorkflowScope) {
         await user.getIdToken(true);
-        const routed = await createFodNtaDocument(recordRef.id, data);
+        const routed = await createFodNtaDocument(user, recordRef.id, data);
         savedRecipientIds = routed.recipientIds;
         savedData = {
           ...data,
