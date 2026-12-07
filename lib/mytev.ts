@@ -346,6 +346,7 @@ export function cenrrRows(itineraries: TevItinerary[]) {
     .filter((row) => ["MCH", "Boat", "PUB", "PUV", "Taxi", "Others"].includes(row.meansOfTransportation)
       && Boolean(row.dateFrom || row.dateTo || row.visitedPlaces || row.amount)
       && row.amount >= 1
+      && !row.orTicket
       && row.amount < 301));
 }
 
