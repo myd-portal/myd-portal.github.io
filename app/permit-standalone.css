@@ -30,6 +30,10 @@
 .permit-sheets-single .permit-approved-label{margin-bottom:.756cqi}
 .permit-sheets-single .permit-approved-name{font-size:4.536cqi;padding:1.008cqi 0}
 .permit-sheets-single .permit-approved-role{margin-top:.756cqi}
+.permit-sheets-single .permit-digital-signature{gap:.75cqi}
+.permit-sheets-single .permit-digital-signature div{font-size:2cqi;gap:.4cqi}
+.permit-sheets-single .permit-digital-signature strong{font-size:2.3cqi}
+.permit-sheets-single .permit-digital-signature+.permit-approved-name{margin-top:-3cqi}
 .permit-sheets-single .permit-input-line,.permit-sheets-single .permit-filled-line,.permit-sheets-single .permit-name-line{overflow-wrap:anywhere}
 
 @media(max-width:720px){.preview-toolbar-single{padding-top:.1in}}
