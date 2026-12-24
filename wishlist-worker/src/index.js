@@ -1483,10 +1483,10 @@ async function getTampohayMoneyPot(db, data) {
 
 async function calculateTampohayRelease(db, data) {
   const year = normalizeTampohayYear(data.year, true);
-  const yearStart = Date.parse(`${year}-01-01T00:00:00+08:00`);
+  const approvalDeadline = Date.parse(`${year}-01-20T00:00:00+08:00`);
   const totals = await calculateTampohayMoneyPot(db, year);
   const { registrationRows, contributionRows, loanRows } = totals;
-  const eligible = registrationRows.filter((record) => record.status === "Approved" && Date.parse(record.approvedAt) <= yearStart);
+  const eligible = registrationRows.filter((record) => record.status === "Approved" && Date.parse(record.approvedAt) < approvalDeadline);
   const eligibleIds = new Set(eligible.map((record) => record.userId));
   const shareTotal = eligible.reduce((total, record) => total + Number(record.shares || 0), 0);
   const paidTotals = new Map();

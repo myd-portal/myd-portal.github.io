@@ -415,7 +415,7 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
   const calculateTampohayRelease = onCall({ region: "asia-southeast1", timeoutSeconds: 120 }, async (request) => {
     await requireSuperadmin(request);
     const year = normalizeYear(request.data?.year, { allowPast: true });
-    const yearStart = Date.parse(`${year}-01-01T00:00:00+08:00`);
+    const approvalDeadline = Date.parse(`${year}-01-20T00:00:00+08:00`);
     const [registrationSnapshot, contributionSnapshot, loanSnapshot, payrollSnapshot] = await Promise.all([
       registrations.where("year", "==", year).get(),
       contributions.where("year", "==", year).get(),
@@ -424,7 +424,7 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     ]);
     const eligibleRegistrations = registrationSnapshot.docs
       .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }))
-      .filter((record) => record.status === "Approved" && record.approvedAt?.toMillis?.() <= yearStart);
+      .filter((record) => record.status === "Approved" && record.approvedAt?.toMillis?.() < approvalDeadline);
     const eligibleIds = new Set(eligibleRegistrations.map((record) => record.userId));
     const shareTotal = eligibleRegistrations.reduce((total, record) => total + Number(record.shares || 0), 0);
     const paidContributions = new Map();
