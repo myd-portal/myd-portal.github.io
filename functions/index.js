@@ -5,9 +5,18 @@ import { randomInt } from "node:crypto";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
+import { createTampohayFunctions } from "./tampohay.js";
 
 const app = initializeApp();
 const db = getFirestore(app, "ps-taguibo");
+const tampohayFunctions = createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp });
+export const registerTampohay = tampohayFunctions.registerTampohay;
+export const setTampohayRegistrationStatus = tampohayFunctions.setTampohayRegistrationStatus;
+export const setTampohayContributionPaid = tampohayFunctions.setTampohayContributionPaid;
+export const applyTampohayLoan = tampohayFunctions.applyTampohayLoan;
+export const reviewTampohayLoan = tampohayFunctions.reviewTampohayLoan;
+export const setTampohayLoanInstallmentPaid = tampohayFunctions.setTampohayLoanInstallmentPaid;
+export const calculateTampohayRelease = tampohayFunctions.calculateTampohayRelease;
 const reminders = db.collection("documentReminders");
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;

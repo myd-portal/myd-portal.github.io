@@ -146,7 +146,7 @@ async function verifyFirebaseIdToken(request, projectId) {
   const signedContent = new TextEncoder().encode(`${pieces[0]}.${pieces[1]}`);
   const isValid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signedContent);
   if (!isValid) throw new WishlistError("unauthenticated", "Your sign-in session is invalid. Sign in again.", 401);
-  return { uid: claims.sub };
+  return { uid: claims.sub, email: typeof claims.email === "string" ? claims.email : "", name: typeof claims.name === "string" ? claims.name : "" };
 }
 
 function decodePem(pem) {
@@ -308,6 +308,33 @@ class FirestoreClient {
           },
         },
       },
+      ...(transaction ? { transaction } : {}),
+    });
+    return responseRecords(result)
+      .filter((item) => item.document)
+      .map((item) => decodeFirestoreDocument(item.document));
+  }
+
+  async queryCollection(collectionId, filters = [], transaction) {
+    const structuredQuery = { from: [{ collectionId }] };
+    if (filters.length === 1) {
+      structuredQuery.where = { fieldFilter: {
+        field: { fieldPath: filters[0].field },
+        op: filters[0].op || "EQUAL",
+        value: encodeFirestoreValue(filters[0].value),
+      } };
+    } else if (filters.length > 1) {
+      structuredQuery.where = { compositeFilter: {
+        op: "AND",
+        filters: filters.map((filter) => ({ fieldFilter: {
+          field: { fieldPath: filter.field },
+          op: filter.op || "EQUAL",
+          value: encodeFirestoreValue(filter.value),
+        } })),
+      } };
+    }
+    const result = await this.request(":runQuery", {
+      structuredQuery,
       ...(transaction ? { transaction } : {}),
     });
     return responseRecords(result)
@@ -1088,6 +1115,430 @@ async function revealElfster(db, uid) {
   });
 }
 
+const tampohayRootSuperAdminEmail = "rjamescute2@gmail.com";
+
+function tampohayFail(code, message) {
+  const httpStatus = code === "unauthenticated" ? 401
+    : code === "permission-denied" ? 403
+      : code === "invalid-argument" ? 400
+        : code === "not-found" ? 404
+          : code === "failed-precondition" ? 412 : 500;
+  throw new WishlistError(code, message, httpStatus);
+}
+
+function currentTampohayYear() {
+  return Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", year: "numeric" }).format(new Date()));
+}
+
+function normalizeTampohayYear(value, allowPast = false) {
+  const year = Number(value);
+  const currentYear = currentTampohayYear();
+  if (!Number.isInteger(year) || year < currentYear - (allowPast ? 10 : 0) || year > currentYear + 1) {
+    tampohayFail("invalid-argument", "Choose the current Tampohay year or the next year.");
+  }
+  return year;
+}
+
+function tampohayDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function addTampohayMonths(value, months) {
+  const [year, month, day] = value.split("-").map(Number);
+  const targetMonth = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonth / 12);
+  const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
+  return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+}
+
+function addTampohayDays(value, days) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function tampohayMoney(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+function tampohayRegistrationId(year, uid) {
+  return `${year}_${uid}`;
+}
+
+function tampohayContributionId(year, uid, month, period) {
+  return `${year}_${uid}_${String(month).padStart(2, "0")}_${period}`;
+}
+
+function tampohayPayrollDateId(year, month, period) {
+  return `${year}_${String(month).padStart(2, "0")}_${period}`;
+}
+
+function tampohayTimestampDateKey(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : typeof value === "string" ? new Date(value) : null;
+  if (date && !Number.isNaN(date.getTime())) return tampohayDateKey(date);
+  return "";
+}
+
+function lateTampohayContributionPenalty(contributionRows, payrollRows, activeUserIds, today = tampohayDateKey()) {
+  const schedules = new Map(payrollRows.map((schedule) => [`${schedule.month}_${schedule.period}`, schedule]));
+  return tampohayMoney(contributionRows.reduce((total, contribution) => {
+    if (!activeUserIds.has(contribution.userId)) return total;
+    const schedule = schedules.get(`${contribution.month}_${contribution.period}`);
+    if (!schedule?.payrollDate) return total;
+    const penaltyStarts = addTampohayDays(schedule.payrollDate, 3);
+    if (contribution.paid) {
+      const paidDate = tampohayTimestampDateKey(contribution.paidAt);
+      return total + (paidDate && paidDate >= penaltyStarts ? 30 : 0);
+    }
+    return total + (today >= penaltyStarts ? 30 : 0);
+  }, 0));
+}
+
+function tampohayProfileName(profile, authName) {
+  const direct = [profile.name, profile.fullName, authName].find((value) => typeof value === "string" && value.trim());
+  if (direct) return direct.trim().slice(0, 120);
+  const parts = [profile.firstName, profile.middleName, profile.lastName, profile.suffix]
+    .filter((value) => typeof value === "string" && value.trim());
+  return parts.join(" ").trim().slice(0, 120) || "My Desk user";
+}
+
+async function requireTampohayUser(db, request, projectId, superAdmin = false) {
+  const identity = await verifyFirebaseIdToken(request, projectId);
+  const profile = await db.get(`users/${identity.uid}`);
+  if (!profile || ![undefined, null, "Approved"].includes(profile.accountStatus)) {
+    tampohayFail("permission-denied", "Only approved My Desk accounts can use myTampohay.");
+  }
+  if (superAdmin && identity.email.toLowerCase() !== tampohayRootSuperAdminEmail && profile.accountRole !== "superadmin") {
+    tampohayFail("permission-denied", "Only the Super Admin can manage myTampohay records.");
+  }
+  return { ...identity, profile };
+}
+
+async function registerTampohay(db, identity, data) {
+  const year = normalizeTampohayYear(data.year);
+  const shares = Number(data.shares);
+  if (!Number.isInteger(shares) || shares < 1 || shares > 5) {
+    tampohayFail("invalid-argument", "Choose between 1 and 5 shares.");
+  }
+  const path = `tampohayRegistrations/${tampohayRegistrationId(year, identity.uid)}`;
+  const now = new Date();
+  await runTransaction(db, async (transaction) => {
+    if (await db.get(path, transaction)) tampohayFail("failed-precondition", "A registration already exists for this year.");
+    const profile = identity.profile;
+    const unit = String(profile.unit ?? profile.assignment ?? "").trim().slice(0, 120) || "Not specified";
+    return {
+      result: true,
+      writes: [writeDocument(db, path, {
+        userId: identity.uid,
+        year,
+        name: tampohayProfileName(profile, identity.name),
+        unit,
+        shares,
+        contributionPerShare: 500,
+        registrationFeeAmount: 20,
+        status: "Pending",
+        createdAt: now,
+        updatedAt: now,
+        approvedAt: null,
+      }, false)],
+    };
+  });
+  return { registered: true, status: "Pending" };
+}
+
+async function setTampohayRegistrationStatus(db, identity, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const uid = typeof data.userId === "string" ? data.userId : "";
+  const status = data.status;
+  if (!uid || !["Approved", "Pending", "Deleted"].includes(status)) {
+    tampohayFail("invalid-argument", "The registration update is invalid.");
+  }
+  const path = `tampohayRegistrations/${tampohayRegistrationId(year, uid)}`;
+  await runTransaction(db, async (transaction) => {
+    const record = await db.get(path, transaction);
+    if (!record) tampohayFail("not-found", "The Tampohay registration was not found.");
+    const now = new Date();
+    let approvedAt = null;
+    if (status === "Approved") {
+      const previous = record.approvedAt ? new Date(record.approvedAt) : null;
+      approvedAt = record.status === "Approved" && previous && !Number.isNaN(previous.getTime()) ? previous : now;
+    }
+    const writes = [patchDocument(db, path, { status, approvedAt, updatedAt: now }, ["status", "approvedAt", "updatedAt"])];
+    if (status === "Approved") {
+      const paths = Array.from({ length: 24 }, (_, index) => `tampohayContributions/${tampohayContributionId(year, uid, Math.floor(index / 2) + 1, (index % 2) + 1)}`);
+      const existing = await db.batchGet(paths, transaction);
+      paths.forEach((contributionPath, index) => {
+        if (existing.get(contributionPath)) return;
+        const month = Math.floor(index / 2) + 1;
+        const period = (index % 2) + 1;
+        writes.push(writeDocument(db, contributionPath, {
+          userId: uid, year, month, period,
+          amount: Number(record.shares) * 500,
+          paid: false, paidAt: null, paidBy: null, createdAt: now,
+        }, false));
+      });
+    }
+    return { result: true, writes };
+  });
+  return { updated: true, status };
+}
+
+async function setTampohayContributionPaid(db, identity, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const uid = typeof data.userId === "string" ? data.userId : "";
+  const month = Number(data.month);
+  const period = Number(data.period);
+  if (!uid || !Number.isInteger(month) || month < 1 || month > 12 || ![1, 2].includes(period) || typeof data.paid !== "boolean") {
+    tampohayFail("invalid-argument", "The contribution update is invalid.");
+  }
+  const path = `tampohayContributions/${tampohayContributionId(year, uid, month, period)}`;
+  if (!await db.get(path)) tampohayFail("not-found", "The contribution period was not found.");
+  const paidAt = data.paid ? new Date() : null;
+  await db.request(":commit", { writes: [patchDocument(db, path, { paid: data.paid, paidAt, paidBy: data.paid ? identity.uid : null }, ["paid", "paidAt", "paidBy"])] });
+  return { updated: true, paid: data.paid };
+}
+
+async function getTampohayPayrollDates(db, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const schedules = await db.queryCollection("tampohayPayrollDates", [{ field: "year", value: year }]);
+  return schedules.sort((left, right) => left.month - right.month || left.period - right.period);
+}
+
+async function setTampohayPayrollDate(db, identity, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const month = Number(data.month);
+  const period = Number(data.period);
+  const payrollDate = typeof data.payrollDate === "string" ? data.payrollDate : "";
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(payrollDate);
+  if (!Number.isInteger(month) || month < 1 || month > 12 || ![1, 2].includes(period)
+    || !dateMatch
+    || new Date(`${payrollDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== payrollDate) {
+    tampohayFail("invalid-argument", "Choose a valid payroll date for the selected quincena.");
+  }
+  const record = {
+    year,
+    month,
+    period,
+    payrollDate,
+    updatedAt: new Date(),
+    updatedBy: identity.uid,
+  };
+  const path = `tampohayPayrollDates/${tampohayPayrollDateId(year, month, period)}`;
+  await db.request(":commit", { writes: [writeDocument(db, path, record)] });
+  return { updated: true, schedule: { ...record, id: tampohayPayrollDateId(year, month, period) } };
+}
+
+async function applyTampohayLoan(db, identity, data) {
+  const year = normalizeTampohayYear(data.year);
+  const amount = tampohayMoney(Number(data.amount));
+  const termMonths = Number(data.termMonths);
+  if (!Number.isFinite(amount) || amount < 1 || amount > 1000000 || !Number.isInteger(termMonths) || termMonths < 1 || termMonths > 6) {
+    tampohayFail("invalid-argument", "Enter a valid loan amount and a term from 1 to 6 months.");
+  }
+  const registration = await db.get(`tampohayRegistrations/${tampohayRegistrationId(year, identity.uid)}`);
+  if (!registration || registration.status !== "Approved") {
+    tampohayFail("failed-precondition", "Your Tampohay registration must be approved before applying for a loan.");
+  }
+  const moneyPot = await calculateTampohayMoneyPot(db, year);
+  if (amount > moneyPot.availableFunds) {
+    tampohayFail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
+  }
+  const interestAmount = tampohayMoney(amount * 0.05 * termMonths);
+  const totalDue = tampohayMoney(amount + interestAmount);
+  const monthlyDue = tampohayMoney(totalDue / termMonths);
+  const loanId = crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+  const now = new Date();
+  await db.request(":commit", { writes: [writeDocument(db, `tampohayLoans/${loanId}`, {
+    userId: identity.uid, year, name: registration.name, unit: registration.unit,
+    amount, termMonths, monthlyInterestRate: 0.05, interestAmount, monthlyDue, totalDue,
+    overduePenaltyPerInstallment: 30, status: "Pending", repaymentSchedule: [],
+    createdAt: now, updatedAt: now, approvedAt: null, reviewedBy: null,
+  }, false)] });
+  return { loanId, status: "Pending", interestAmount, totalDue, monthlyDue };
+}
+
+function buildTampohayLoanSchedule(approvedAt, termMonths, totalDue) {
+  const firstDueDate = addTampohayMonths(tampohayDateKey(approvedAt), 1);
+  const totalCents = Math.round(totalDue * 100);
+  const baseCents = Math.floor(totalCents / termMonths);
+  let allocatedCents = 0;
+  return Array.from({ length: termMonths }, (_, index) => {
+    const installmentCents = index === termMonths - 1 ? totalCents - allocatedCents : baseCents;
+    allocatedCents += installmentCents;
+    return { installment: index + 1, dueDate: addTampohayMonths(firstDueDate, index), amount: tampohayMoney(installmentCents / 100), paid: false, paidAt: null };
+  });
+}
+
+async function reviewTampohayLoan(db, identity, data) {
+  const loanId = typeof data.loanId === "string" ? data.loanId : "";
+  const status = data.status;
+  if (!loanId || !["Approved", "Disapproved"].includes(status)) tampohayFail("invalid-argument", "The loan decision is invalid.");
+  const path = `tampohayLoans/${loanId}`;
+  await runTransaction(db, async (transaction) => {
+    const loan = await db.get(path, transaction);
+    if (!loan) tampohayFail("not-found", "The Tampohay loan was not found.");
+    if (loan.status !== "Pending") tampohayFail("failed-precondition", "Only pending loans can be reviewed.");
+    if (status === "Approved") {
+      const moneyPot = await calculateTampohayMoneyPot(db, Number(loan.year), transaction);
+      if (Number(loan.amount) > moneyPot.availableFunds) {
+        tampohayFail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
+      }
+    }
+    const approvedAt = new Date();
+    return { result: true, writes: [patchDocument(db, path, {
+      status,
+      approvedAt: status === "Approved" ? approvedAt : null,
+      repaymentSchedule: status === "Approved" ? buildTampohayLoanSchedule(approvedAt, loan.termMonths, loan.totalDue) : [],
+      reviewedBy: identity.uid,
+      updatedAt: approvedAt,
+    }, ["status", "approvedAt", "repaymentSchedule", "reviewedBy", "updatedAt"]) ] };
+  });
+  return { updated: true, status };
+}
+
+async function setTampohayLoanInstallmentPaid(db, identity, data) {
+  const loanId = typeof data.loanId === "string" ? data.loanId : "";
+  const installmentNumber = Number(data.installment);
+  if (!loanId || !Number.isInteger(installmentNumber) || installmentNumber < 1 || typeof data.paid !== "boolean") {
+    tampohayFail("invalid-argument", "The installment update is invalid.");
+  }
+  const path = `tampohayLoans/${loanId}`;
+  await runTransaction(db, async (transaction) => {
+    const loan = await db.get(path, transaction);
+    if (!loan) tampohayFail("not-found", "The Tampohay loan was not found.");
+    if (loan.status !== "Approved") tampohayFail("failed-precondition", "Only approved loans can record installments.");
+    const schedule = [...(loan.repaymentSchedule ?? [])];
+    const index = schedule.findIndex((item) => item.installment === installmentNumber);
+    if (index < 0) tampohayFail("not-found", "The installment was not found.");
+    schedule[index] = { ...schedule[index], paid: data.paid, paidAt: data.paid ? new Date() : null, paidBy: data.paid ? identity.uid : null };
+    return { result: true, writes: [patchDocument(db, path, { repaymentSchedule: schedule, updatedAt: new Date() }, ["repaymentSchedule", "updatedAt"])] };
+  });
+  return { updated: true, paid: data.paid };
+}
+
+function overdueTampohayInstallments(loan, today = tampohayDateKey()) {
+  return (loan.repaymentSchedule ?? []).filter((item) => !item.paid && item.dueDate < today).length;
+}
+
+function outstandingTampohayLoanPrincipal(loan) {
+  if (loan.status !== "Approved") return 0;
+  const amountCents = Math.max(0, Math.round(Number(loan.amount || 0) * 100));
+  const termMonths = Math.max(1, Math.trunc(Number(loan.termMonths) || 1));
+  const basePrincipalCents = Math.floor(amountCents / termMonths);
+  const principalCentsByInstallment = (installment) => installment === termMonths
+    ? amountCents - basePrincipalCents * (termMonths - 1)
+    : basePrincipalCents;
+  const principalPaidCents = (loan.repaymentSchedule ?? [])
+    .filter((installment) => installment.paid)
+    .reduce((total, installment) => total + principalCentsByInstallment(Number(installment.installment)), 0);
+  return tampohayMoney(Math.max(0, amountCents - principalPaidCents) / 100);
+}
+
+async function calculateTampohayMoneyPot(db, year, transaction) {
+  const [registrationRows, contributionRows, loanRows, payrollRows] = await Promise.all([
+    db.queryCollection("tampohayRegistrations", [{ field: "year", value: year }], transaction),
+    db.queryCollection("tampohayContributions", [{ field: "year", value: year }], transaction),
+    db.queryCollection("tampohayLoans", [{ field: "year", value: year }], transaction),
+    db.queryCollection("tampohayPayrollDates", [{ field: "year", value: year }], transaction),
+  ]);
+  const activeUserIds = new Set(registrationRows.filter((record) => record.status === "Approved").map((record) => record.userId));
+  const paidContributionTotal = tampohayMoney(contributionRows.reduce((total, item) => total + (item.paid ? Number(item.amount || 0) : 0), 0));
+  const loanInterestTotal = tampohayMoney(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? Number(loan.interestAmount || 0) : 0), 0));
+  const loanPenaltyTotal = tampohayMoney(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? overdueTampohayInstallments(loan) * 30 : 0), 0));
+  const contributionPenaltyTotal = lateTampohayContributionPenalty(contributionRows, payrollRows, activeUserIds);
+  const registrationFeeTotal = tampohayMoney(registrationRows.reduce((total, record) => total + (record.status === "Deleted" ? 0 : Number(record.registrationFeeAmount ?? 20)), 0));
+  const totalMoneyCollection = tampohayMoney(paidContributionTotal + loanInterestTotal + loanPenaltyTotal + contributionPenaltyTotal + registrationFeeTotal);
+  const outstandingLoanPrincipal = tampohayMoney(loanRows.reduce((total, loan) => total + outstandingTampohayLoanPrincipal(loan), 0));
+  return {
+    registrationRows,
+    contributionRows,
+    loanRows,
+    payrollRows,
+    paidContributionTotal,
+    loanInterestTotal,
+    loanPenaltyTotal,
+    contributionPenaltyTotal,
+    registrationFeeTotal,
+    totalMoneyCollection,
+    outstandingLoanPrincipal,
+    availableFunds: tampohayMoney(Math.max(0, totalMoneyCollection - outstandingLoanPrincipal)),
+  };
+}
+
+async function getTampohayMoneyPot(db, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const totals = await calculateTampohayMoneyPot(db, year);
+  return {
+    year,
+    totalMoneyCollection: totals.totalMoneyCollection,
+    outstandingLoanPrincipal: totals.outstandingLoanPrincipal,
+    availableFunds: totals.availableFunds,
+  };
+}
+
+async function calculateTampohayRelease(db, data) {
+  const year = normalizeTampohayYear(data.year, true);
+  const yearStart = Date.parse(`${year}-01-01T00:00:00+08:00`);
+  const totals = await calculateTampohayMoneyPot(db, year);
+  const { registrationRows, contributionRows, loanRows } = totals;
+  const eligible = registrationRows.filter((record) => record.status === "Approved" && Date.parse(record.approvedAt) <= yearStart);
+  const eligibleIds = new Set(eligible.map((record) => record.userId));
+  const shareTotal = eligible.reduce((total, record) => total + Number(record.shares || 0), 0);
+  const paidTotals = new Map();
+  for (const contribution of contributionRows) {
+    if (contribution.paid && eligibleIds.has(contribution.userId)) {
+      paidTotals.set(contribution.userId, (paidTotals.get(contribution.userId) ?? 0) + Number(contribution.amount || 0));
+    }
+  }
+  const interestTotal = totals.loanInterestTotal;
+  const penaltyTotal = totals.loanPenaltyTotal;
+  const contributionPenaltyTotal = totals.contributionPenaltyTotal;
+  const registrationFeeTotal = totals.registrationFeeTotal;
+  const releasePool = tampohayMoney(interestTotal + penaltyTotal + contributionPenaltyTotal + registrationFeeTotal);
+  const perShareInterest = shareTotal > 0 ? tampohayMoney(releasePool / shareTotal) : 0;
+  const rows = eligible.map((record) => {
+    const contributionTotal = tampohayMoney(paidTotals.get(record.userId) ?? 0);
+    const releaseInterest = tampohayMoney(perShareInterest * Number(record.shares || 0));
+    return { userId: record.userId, name: record.name, unit: record.unit, shares: Number(record.shares || 0), contributionTotal, releaseInterest, totalRelease: tampohayMoney(contributionTotal + releaseInterest) };
+  });
+  const existingRows = await db.queryCollection("tampohayReleases", [{ field: "year", value: year }]);
+  const writes = existingRows
+    .filter((record) => !eligibleIds.has(record.userId))
+    .map((record) => ({ delete: db.documentName(`tampohayReleases/${record.id}`) }));
+  const calculatedAt = new Date();
+  rows.forEach((record) => writes.push(writeDocument(db, `tampohayReleases/${year}_${record.userId}`, {
+    ...record, year, releasePool, perShareInterest, interestTotal, penaltyTotal, contributionPenaltyTotal, registrationFeeTotal, calculatedAt,
+  })));
+  for (let offset = 0; offset < writes.length; offset += 450) {
+    await db.request(":commit", { writes: writes.slice(offset, offset + 450) });
+  }
+  return { calculated: true, year, shareTotal, releasePool, perShareInterest, interestTotal, penaltyTotal, contributionPenaltyTotal, registrationFeeTotal, eligibleCount: rows.length };
+}
+
+async function handleTampohayAction(db, request, projectId, action, data) {
+  const adminActions = new Set([
+    "setTampohayRegistrationStatus", "setTampohayContributionPaid", "reviewTampohayLoan",
+    "setTampohayLoanInstallmentPaid", "setTampohayPayrollDate", "calculateTampohayRelease",
+  ]);
+  const identity = await requireTampohayUser(db, request, projectId, adminActions.has(action));
+  if (action === "registerTampohay") return registerTampohay(db, identity, data);
+  if (action === "setTampohayRegistrationStatus") return setTampohayRegistrationStatus(db, identity, data);
+  if (action === "setTampohayContributionPaid") return setTampohayContributionPaid(db, identity, data);
+  if (action === "getTampohayPayrollDates") return getTampohayPayrollDates(db, data);
+  if (action === "setTampohayPayrollDate") return setTampohayPayrollDate(db, identity, data);
+  if (action === "getTampohayMoneyPot") return getTampohayMoneyPot(db, data);
+  if (action === "applyTampohayLoan") return applyTampohayLoan(db, identity, data);
+  if (action === "reviewTampohayLoan") return reviewTampohayLoan(db, identity, data);
+  if (action === "setTampohayLoanInstallmentPaid") return setTampohayLoanInstallmentPaid(db, identity, data);
+  if (action === "calculateTampohayRelease") return calculateTampohayRelease(db, data);
+  tampohayFail("not-found", "The Tampohay service action was not found.");
+}
+
 function mapFirestoreError(cause) {
   if (!(cause instanceof FirestoreError)) return cause;
   if (cause.httpStatus === 404) return new WishlistError("not-found", "A wishlist record could not be found.", 404);
@@ -1136,7 +1587,12 @@ export default {
     }
 
     const action = new URL(request.url).pathname.split("/").filter(Boolean).at(-1);
-    if (!["getMyWishlistState", "saveMyWishlist", "revealElfster", "createFodNta"].includes(action)) {
+    const tampohayActions = [
+      "registerTampohay", "setTampohayRegistrationStatus", "setTampohayContributionPaid",
+      "applyTampohayLoan", "reviewTampohayLoan", "setTampohayLoanInstallmentPaid",
+      "getTampohayPayrollDates", "setTampohayPayrollDate", "getTampohayMoneyPot", "calculateTampohayRelease",
+    ];
+    if (!["getMyWishlistState", "saveMyWishlist", "revealElfster", "createFodNta", ...tampohayActions].includes(action)) {
       return errorResponse(request, env, new WishlistError("not-found", "This service action was not found.", 404));
     }
 
@@ -1148,7 +1604,9 @@ export default {
       const projectId = env.FIREBASE_PROJECT_ID;
       const db = new FirestoreClient(env);
       let result;
-      if (action === "createFodNta") {
+      if (tampohayActions.includes(action)) {
+        result = await handleTampohayAction(db, request, projectId, action, data);
+      } else if (action === "createFodNta") {
         const identity = await verifyFirebaseIdToken(request, projectId);
         result = await createFodNta(db, identity.uid, data);
       } else {

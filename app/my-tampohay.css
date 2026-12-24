@@ -1,0 +1,117 @@
+.tampohay-page{display:grid;gap:18px;margin:0 auto;max-width:1240px;min-width:0;width:100%}
+.tampohay-heading,.tampohay-section-heading{align-items:center;display:flex;gap:18px;justify-content:space-between;min-width:0}
+.tampohay-heading h2{color:var(--ink);font-size:clamp(25px,4vw,34px);letter-spacing:-.035em;margin:0}
+.tampohay-heading .muted,.tampohay-registration-card .muted,.tampohay-member-section>.muted,.tampohay-release-admin>.muted{margin:7px 0 0}
+.tampohay-year,.tampohay-search,.tampohay-dialog-body label,.tampohay-payroll-form label{color:var(--ink);display:grid;font-size:13px;font-weight:650;gap:6px;min-width:0}
+.tampohay-year{min-width:150px}
+.tampohay-year select,.tampohay-search input,.tampohay-dialog-body input,.tampohay-dialog-body select,.tampohay-payroll-form input,.tampohay-payroll-form select{background:#fff;border:1px solid var(--line);border-radius:9px;box-sizing:border-box;color:var(--ink);font:inherit;font-weight:450;min-height:42px;padding:9px 11px;width:100%}
+.tampohay-registration-card,.tampohay-workspace,.tampohay-member-section,.tampohay-release-admin{background:#fff;border:1px solid var(--line);border-radius:16px;max-width:none;min-width:0;padding:20px;width:100%}
+.tampohay-registration-card{align-items:center;display:flex;gap:18px;justify-content:space-between}
+.tampohay-registration-card h3,.tampohay-member-section h3{color:var(--ink);font-size:18px;margin:2px 0 0}
+.tampohay-release-note{color:#7a6040;font-size:12px;margin:8px 0 0}
+.tampohay-primary,.tampohay-secondary,.tampohay-actions button,.tampohay-paid-toggle{border:0;border-radius:9px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;min-height:39px;padding:9px 13px;transition:background .16s ease,opacity .16s ease}
+.tampohay-primary{background:var(--accent);color:#fff;white-space:nowrap}
+.tampohay-primary:hover:not(:disabled){background:var(--accent-dark)}
+.tampohay-secondary{background:#edf1ee;color:#30443a}
+.tampohay-primary:disabled,.tampohay-secondary:disabled,.tampohay-actions button:disabled,.tampohay-paid-toggle:disabled{cursor:not-allowed;opacity:.55}
+.tampohay-workspace{display:grid;gap:18px;grid-template-columns:190px minmax(0,1fr);padding:14px}
+.tampohay-tabs{align-content:start;display:grid;gap:6px}
+.tampohay-tabs-heading{color:#758279;font-size:11px;font-weight:750;letter-spacing:.08em;margin:3px 10px 5px;text-transform:uppercase}
+.tampohay-tabs button{align-items:center;background:transparent;border:0;border-radius:9px;color:#5d6d64;cursor:pointer;display:flex;gap:10px;font:inherit;font-size:13px;font-weight:650;padding:10px 11px;text-align:left;width:100%}
+.tampohay-tabs button:hover{background:#f3f6f3;color:var(--ink)}
+.tampohay-tabs button.is-active{background:#eaf3eb;color:#24573a}
+.tampohay-tab-number{background:#f4f6f4;border:1px solid #e2e9e3;border-radius:7px;color:#64736a;flex:0 0 36px;font-size:11px;font-variant-numeric:tabular-nums;padding:5px 3px;text-align:center}
+.tampohay-tabs button.is-active .tampohay-tab-number{background:#dcecdf;border-color:#c9ddcd;color:#24573a}
+.tampohay-content{align-content:start;display:grid;gap:14px;min-width:0;padding:4px}
+.tampohay-admin-toolbar{align-items:end;display:grid;gap:14px;grid-template-columns:minmax(200px,.8fr) minmax(0,1.6fr)}
+.tampohay-search{max-width:360px}
+.tampohay-payroll-form{align-items:end;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(115px,1fr)) auto}
+.tampohay-payroll-form>.tampohay-primary{min-height:42px}
+.tampohay-table-wrap{border:1px solid var(--line);border-radius:11px;max-width:100%;overflow:auto}
+.tampohay-table{border-collapse:collapse;font-size:13px;min-width:720px;width:100%}
+.tampohay-table th,.tampohay-table td{border-bottom:1px solid #e9eeea;padding:11px 12px;text-align:left;vertical-align:middle}
+.tampohay-table th{background:#f7f9f7;color:#516258;font-size:11px;font-weight:750;letter-spacing:.025em;position:sticky;top:0;white-space:nowrap;z-index:1}
+.tampohay-table tr:last-child td{border-bottom:0}
+.tampohay-table tr.is-paid td{background:#eef7eb}
+.tampohay-contribution-table{min-width:2320px}
+.tampohay-contribution-table .tampohay-month-heading{text-align:center;text-transform:uppercase}
+.tampohay-contribution-table .tampohay-period-heading{font-size:10px;font-style:italic;font-weight:550;text-align:center}
+.tampohay-contribution-table thead tr:first-child th:nth-child(-n+3){z-index:4}
+.tampohay-contribution-table thead tr:first-child th:nth-child(1),.tampohay-contribution-table tbody td:nth-child(1){left:0;min-width:170px;position:sticky}
+.tampohay-contribution-table thead tr:first-child th:nth-child(2),.tampohay-contribution-table tbody td:nth-child(2){left:170px;min-width:100px;position:sticky}
+.tampohay-contribution-table thead tr:first-child th:nth-child(3),.tampohay-contribution-table tbody td:nth-child(3){left:270px;min-width:65px;position:sticky}
+.tampohay-contribution-table tbody td:nth-child(-n+3){background:#fff;z-index:2}
+.tampohay-contribution-table .tampohay-contribution-paid{background:#dff1df}
+.tampohay-contribution-table .tampohay-contribution-unpaid{background:#fff0e8}
+.tampohay-contribution-table .tampohay-paid-toggle{font-size:11px;min-height:30px;min-width:88px;padding:5px 7px}
+.tampohay-contribution-table .tampohay-paid-total{background:#e7f5e7;color:#24573a;font-weight:750}
+.tampohay-loan-table{min-width:1280px}
+.tampohay-empty{color:#748078;padding:24px!important;text-align:center!important}
+.tampohay-status{border-radius:999px;display:inline-flex;font-size:11px;font-weight:700;padding:4px 8px;white-space:nowrap}
+.tampohay-status.status-pending{background:#fff2d5;color:#775514}
+.tampohay-status.status-approved{background:#e5f3e4;color:#28633c}
+.tampohay-status.status-disapproved,.tampohay-status.status-deleted{background:#f9e8e7;color:#8d3834}
+.tampohay-actions{display:flex;flex-wrap:wrap;gap:5px;min-width:145px}
+.tampohay-actions button{background:#e9f1e9;color:#315d3d;min-height:31px;padding:6px 9px}
+.tampohay-actions button.is-danger{background:#fae9e7;color:#8c3630}
+.tampohay-actions button.is-muted{background:#edf0ee;color:#68746c}
+.tampohay-actions button:hover:not(:disabled){filter:brightness(.96)}
+.tampohay-loan-actions{margin-top:7px;max-width:250px}
+.tampohay-paid-toggle{background:#f4f2ed;color:#776b56;min-height:30px;padding:5px 9px}
+.tampohay-month-cell{display:grid;gap:7px;min-width:230px}
+.tampohay-month-cell>strong{color:var(--ink);font-size:12px}
+.tampohay-period-controls{display:flex;flex-wrap:wrap;gap:5px}
+.tampohay-period-controls .tampohay-paid-toggle{font-size:10px;min-height:27px;padding:5px 7px}
+.tampohay-paid-toggle.is-paid{background:#e4f2e2;color:#28633c}
+.tampohay-late-fee{color:#a43d35;display:block;font-size:10px;font-weight:750;margin-top:4px;white-space:nowrap}
+.tampohay-paid-label{color:#287040;font-weight:700}
+.tampohay-unpaid-label{color:#8b7050}
+.tampohay-member-section{background:#fbfcfb;border-color:#e8eee9;display:grid;gap:14px;padding:20px}
+.tampohay-member-section h3{margin:0}
+.tampohay-section-heading{align-items:start}
+.tampohay-section-heading .muted{margin:6px 0 0}
+.tampohay-release-admin{display:grid;gap:14px;padding:16px}
+.tampohay-release-summary{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tampohay-release-summary>div{background:#f5f8f5;border:1px solid #e6ece7;border-radius:11px;display:grid;gap:6px;min-width:0;padding:13px}
+.tampohay-release-summary span{color:#69776f;font-size:11px}
+.tampohay-release-summary strong{color:var(--ink);font-size:16px;overflow-wrap:anywhere}
+.tampohay-message{border-radius:9px;font-size:13px;margin:0;padding:11px 13px}
+.tampohay-message.is-error{background:#fff0ee;color:#963b34}
+.tampohay-message.is-success{background:#eaf6e8;color:#27623a}
+.tampohay-modal-backdrop{align-items:center;background:rgb(17 29 22 / 48%);display:flex;inset:0;justify-content:center;padding:18px;position:fixed;z-index:1200}
+.tampohay-modal{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 22px 70px rgb(10 20 14 / 24%);max-height:min(90vh,720px);max-width:460px;overflow:auto;width:100%}
+.tampohay-modal>header{align-items:center;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;padding:15px 18px}
+.tampohay-modal>header h3{color:var(--ink);font-size:17px;margin:0}
+.tampohay-modal>header button{background:transparent;border:0;color:#617066;cursor:pointer;font-size:24px;line-height:1;padding:0 3px}
+.tampohay-modal>.tampohay-message{margin:14px 18px 0}
+.tampohay-dialog-body{display:grid;gap:14px;padding:18px}
+.tampohay-dialog-body>p{color:#516258;font-size:13px;line-height:1.55;margin:0}
+.tampohay-dialog-body>.tampohay-primary{justify-self:start}
+.tampohay-dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.tampohay-loan-estimate{background:#f6f8f6;border-radius:10px;display:grid;gap:8px;padding:12px}
+.tampohay-loan-estimate p{color:#637168;display:flex;font-size:13px;justify-content:space-between;margin:0}
+.tampohay-loan-estimate strong{color:var(--ink)}
+.tampohay-loan-funds-summary{align-items:center;background:#eaf3eb;border:1px solid #d5e5d7;border-radius:11px;display:flex;gap:12px;justify-content:space-between;padding:13px 15px}
+.tampohay-loan-funds-summary span,.tampohay-loan-funds-note{color:#516258;font-size:13px}
+.tampohay-loan-funds-summary strong,.tampohay-loan-funds-note strong{color:#24573a}
+.tampohay-loan-funds-note{margin:7px 0 0}
+.tampohay-money-pot-available{align-items:stretch;background:#f7f9f7;border:1px solid #e2e9e3;border-radius:11px;display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}
+.tampohay-money-pot-available>div{display:grid;gap:5px;min-width:0}
+.tampohay-money-pot-available span{color:#69776f;font-size:11px}
+.tampohay-money-pot-available strong{color:var(--ink);font-size:18px;overflow-wrap:anywhere}
+.tampohay-money-pot-available>div:last-of-type strong{color:#24573a}
+.tampohay-money-pot-available>p{color:#738078;font-size:11px;grid-column:1/-1;margin:0}
+@media(max-width:760px){.tampohay-workspace{grid-template-columns:1fr}.tampohay-tabs{display:flex;overflow:auto;padding:1px 1px 5px}.tampohay-tabs-heading{align-self:center;flex:0 0 auto;margin:0 4px 0 1px}.tampohay-tabs button{flex:0 0 auto;width:auto;white-space:nowrap}.tampohay-release-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.tampohay-registration-card{align-items:flex-start;flex-direction:column}.tampohay-section-heading{flex-direction:column}}
+@media(max-width:1000px){.tampohay-admin-toolbar{grid-template-columns:1fr}.tampohay-search{max-width:none}}
+@media(max-width:760px){.tampohay-payroll-form{grid-template-columns:repeat(2,minmax(0,1fr))}.tampohay-payroll-form>.tampohay-primary{grid-column:span 2}}
+@media(max-width:480px){.tampohay-heading{align-items:flex-start;flex-direction:column}.tampohay-year{width:100%}.tampohay-registration-card,.tampohay-workspace,.tampohay-member-section{padding:14px}.tampohay-release-summary{grid-template-columns:1fr 1fr}.tampohay-release-summary>div{padding:10px}.tampohay-release-summary strong{font-size:14px}.tampohay-dialog-actions{justify-content:stretch}.tampohay-dialog-actions>*{flex:1}}
+
+.tampohay-delete-confirm{background:#b43e35}
+.tampohay-delete-confirm:hover:not(:disabled){background:#96352e}
+.tampohay-money-pot-total{background:#eaf3eb;border:1px solid #d5e5d7;border-radius:13px;display:grid;gap:8px;padding:20px}
+.tampohay-money-pot-total>span{color:#516258;font-size:13px;font-weight:700}
+.tampohay-money-pot-total>strong{color:#1d3325;font-size:clamp(28px,5vw,42px);letter-spacing:-.035em;overflow-wrap:anywhere}
+.tampohay-money-pot-total>p{color:#65746a;font-size:12px;line-height:1.5;margin:0}
+.tampohay-payroll-note{color:#738078;font-size:11px;grid-column:1/-1;margin:0}
+.tampohay-money-pot .tampohay-release-summary{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:760px){.tampohay-money-pot .tampohay-release-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -12,7 +12,7 @@ service cloud.firestore {
       return isEmailVerified() && (request.auth.token.email == "rjamescute2@gmail.com"
         || (exists(userPath)
           && get(userPath).data.get("accountRole", "") == "superadmin"
-          && get(userPath).data.get("accountStatus", "Approved") == "Approved"));
+          && get(userPath).data.get("accountStatus", "Approved") in ["Approved", null]));
     }
     function isVerifiedUser() {
       let userPath = currentUserPath();
@@ -908,7 +908,7 @@ service cloud.firestore {
       return profile.get("accountStatus", "Approved") in ["Approved", null]
         && isFodCalendarApproverProfile(profile, designation);
     }
-    function isActiveFodSoApproverForUnit(userId, designation, unit) {
+    function isActiveFodSoApproverForUnit(userId, designation) {
       let userPath = /databases/$(database)/documents/users/$(userId);
       return userId is string
         && userId.size() > 0
@@ -927,13 +927,13 @@ service cloud.firestore {
         && data.get("initialSignerId", "") is string
         && data.get("initialSignerId", "").size() > 0
         && data.get("initialSignerId", "").size() <= 128
-        && isActiveFodSoApproverForUnit(data.initialSignerId, "AGRISTAT/DRRM/AMIA Project Leader", "Field Operations Division")
+        && isActiveFodSoApproverForUnit(data.initialSignerId, "AGRISTAT/DRRM/AMIA Project Leader")
         // Validate the saved route against current Admin profiles. Signature
         // actions also recheck the signer against their live profile.
         && data.get("chiefSignerId", "") is string
         && data.get("chiefSignerId", "").size() > 0
         && data.get("chiefSignerId", "").size() <= 128
-        && isActiveFodSoApproverForUnit(data.chiefSignerId, "Chief", "Field Operations Division")
+        && isActiveFodSoApproverForUnit(data.chiefSignerId, "Chief")
         && data.initialSignerId != data.chiefSignerId
         && data.initialSignerId != request.auth.uid
         && data.chiefSignerId != request.auth.uid
@@ -962,13 +962,13 @@ service cloud.firestore {
       return isVerifiedUser()
         && order.get("approvalWorkflow", "") == "fod"
         && order.get("initialSignerId", "") == request.auth.uid
-        && isActiveFodSoApproverForUnit(request.auth.uid, "AGRISTAT/DRRM/AMIA Project Leader", "Field Operations Division");
+        && isActiveFodSoApproverForUnit(request.auth.uid, "AGRISTAT/DRRM/AMIA Project Leader");
     }
     function isFodSoChiefSigner(order) {
       return isVerifiedUser()
         && order.get("approvalWorkflow", "") == "fod"
         && order.get("chiefSignerId", "") == request.auth.uid
-        && isActiveFodSoApproverForUnit(request.auth.uid, "Chief", "Field Operations Division")
+        && isActiveFodSoApproverForUnit(request.auth.uid, "Chief")
         && order.get("affixInitialSignature", "") == "Yes";
     }
     function canAffixFodSoInitialSignature() {
@@ -2522,6 +2522,10 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "readAt"])
         && request.resource.data.read == true;
       allow delete: if false;
+    }
+    match /{collection}/{documentId} {
+      allow read: if collection in ["tampohayRegistrations", "tampohayContributions", "tampohayLoans", "tampohayReleases"]
+        && (isSuperAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid));
     }
   }
 }

@@ -91,6 +91,22 @@
         { "fieldPath": "certificateDivision", "order": "ASCENDING" },
         { "fieldPath": "certificateUnit", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "tampohayContributions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "year", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "tampohayLoans",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "year", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

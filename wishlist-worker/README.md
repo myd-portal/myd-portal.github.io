@@ -1,8 +1,8 @@
-# myWishlist Cloudflare Worker
+# My Desk Firestore Cloudflare Worker
 
-This Worker replaces the three myWishlist Cloud Functions. It keeps authorization, nickname checks, the draw, and reveal handling on a server while reading and writing the existing `ps-taguibo` Firestore database through its REST API.
+This Worker serves myWishlist and Tampohay actions, plus NTA creation. It verifies Firebase ID tokens, applies each feature's authorization and validation rules, and reads or writes the existing `ps-taguibo` Firestore database through its REST API.
 
-The existing `ps-taguibo` database was checked with the read-only Firebase CLI on 2026-11-23 and reports `freeTier: true`, so this Worker can use its Firestore free quota without enabling billing. Firestore's current Firebase pricing guide says the first database qualifies regardless of ID, while the Google Cloud pricing page still says named databases do not receive free quota: [Firebase Firestore pricing](https://firebase.google.com/docs/firestore/pricing), [Google Cloud Firestore pricing](https://cloud.google.com/firestore/pricing). Cloud Functions elsewhere in this application still need the Firebase billing plan; this Worker only replaces `getMyWishlistState`, `saveMyWishlist`, and `revealElfster`.
+The existing `ps-taguibo` database was checked with the read-only Firebase CLI on 2026-11-23 and reports `freeTier: true`, so this Worker can use its Firestore free quota without enabling billing. Firestore's current Firebase pricing guide says the first database qualifies regardless of ID, while the Google Cloud pricing page still says named databases do not receive free quota: [Firebase Firestore pricing](https://firebase.google.com/docs/firestore/pricing), [Google Cloud Firestore pricing](https://cloud.google.com/firestore/pricing). The Worker handles `registerTampohay`, `setTampohayRegistrationStatus`, `setTampohayContributionPaid`, `applyTampohayLoan`, `reviewTampohayLoan`, `setTampohayLoanInstallmentPaid`, and `calculateTampohayRelease`, so myTampohay does not require Cloud Functions.
 
 ## Required setup
 
@@ -12,7 +12,7 @@ The existing `ps-taguibo` database was checked with the read-only Firebase CLI o
 4. Deploy with `npm run deploy`. Wrangler prints the Worker URL, usually `https://myd-wishlist-api.<account-subdomain>.workers.dev`.
 5. Set the GitHub repository variable `NEXT_PUBLIC_WISHLIST_API_URL` to that URL; the Pages workflow uses it for the static build and refuses to publish while it is unset. For local development, set the same variable to the local Worker URL in the root `.env.local`. The Worker URL is public configuration, not a secret.
 
-The Worker verifies Firebase ID tokens itself, checks the signed-in profile against the myWishlist eligibility rules, and only returns the current user's revealed assignment. Service-account REST calls bypass Firestore Security Rules, so keep its key in Cloudflare Secrets and keep the service account separate from human accounts. See Google's [Firestore REST API authentication guide](https://firebase.google.com/docs/firestore/use-rest-api) and [Firebase ID token verification guide](https://firebase.google.com/docs/auth/admin/verify-id-tokens).
+The Worker verifies Firebase ID tokens itself and checks the signed-in profile before serving protected operations. Service-account REST calls bypass Firestore Security Rules, so keep its key in Cloudflare Secrets and keep the service account separate from human accounts. See Google's [Firestore REST API authentication guide](https://firebase.google.com/docs/firestore/use-rest-api) and [Firebase ID token verification guide](https://firebase.google.com/docs/auth/admin/verify-id-tokens).
 
 ## Local Worker development
 
