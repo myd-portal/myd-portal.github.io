@@ -8,7 +8,7 @@
     "source": "functions"
   },
   "hosting": {
-    "public": "out",
+    "public": ".next-build",
     "ignore": [
       "firebase.json",
       "**/.*",

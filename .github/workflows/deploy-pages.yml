@@ -49,10 +49,12 @@ jobs:
           NEXT_PUBLIC_GIPHY_API_KEY: ${{ secrets.NEXT_PUBLIC_GIPHY_API_KEY }}
           NEXT_PUBLIC_UPLOADTHING_URL: https://ps-taguibo-uploadthing.ps-taguibo-uploadthing-worker.workers.dev/api/uploadthing
           NEXT_PUBLIC_UPLOADTHING_APP_ID: foggfl98lt
+      - name: Verify static export
+        run: test -s .next-build/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./out
+          path: ./.next-build
   deploy:
     environment:
       name: github-pages
