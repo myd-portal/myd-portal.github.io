@@ -114,6 +114,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [shareCount, setShareCount] = useState(1);
+  const [descriptionsDialog, setDescriptionsDialog] = useState(false);
   const [registrationDialog, setRegistrationDialog] = useState<"shares" | "confirm" | null>(null);
   const [registrationToDelete, setRegistrationToDelete] = useState<Registration | null>(null);
   const [loanDialog, setLoanDialog] = useState<"details" | "confirm" | null>(null);
@@ -319,7 +320,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
     {notice && <p className="tampohay-message is-success" role="status">{notice}</p>}
 
     {!isSuperAdmin && <section className="tampohay-registration-card">
-      <div><p className="eyebrow">{registration?.status === "Approved" ? "Membership approved" : registration?.status === "Pending" ? "Awaiting approval" : "Registration"}</p><h3>{registration?.status === "Approved" ? `${registration.shares} share${registration.shares === 1 ? "" : "s"} · ${year}` : registration?.status === "Pending" ? "Your registration is under review" : "Join Tampohay"}</h3><p className="muted">Each share costs ₱500 per quincena (₱1,000 per month). You can have 1–5 shares, for a monthly contribution of ₱1,000–₱5,000. Quincena periods are the 1st–15th and 16th–end of the month; dues are expected within two days after payroll. A ₱30 late fee applies to each unpaid quincena after that grace period. Registration fee: ₱20.</p>{year >= currentYear && <p className="tampohay-release-note">Annual release eligibility requires approval before January 20 of the selected year.</p>}</div>
+      <div className="tampohay-registration-info"><p className="eyebrow">{registration?.status === "Approved" ? "Membership approved" : registration?.status === "Pending" ? "Awaiting approval" : "Registration"}</p><div className="tampohay-registration-title"><h3>{registration?.status === "Approved" ? `${registration.shares} share${registration.shares === 1 ? "" : "s"} · ${year}` : registration?.status === "Pending" ? "Your registration is under review" : "Join Tampohay"}</h3><button className="tampohay-description-link" type="button" onClick={() => setDescriptionsDialog(true)}>Click Descriptions Here</button></div></div>
       {!registration && <button className="tampohay-primary" type="button" onClick={() => { setShareCount(1); setRegistrationDialog("shares"); }}>Register</button>}
       {registration?.status === "Deleted" && <p className="tampohay-release-note">This year&apos;s registration was deleted by the Super Admin.</p>}
     </section>}
@@ -502,6 +503,41 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
       </div>
     </div>
 
+    {descriptionsDialog && <Dialog title="Tampohay descriptions" className="tampohay-descriptions-modal" onClose={() => setDescriptionsDialog(false)}>
+      <div className="tampohay-description-body">
+        <p className="muted">Review the share costs, payment schedule, fees, cash loan terms, and annual release details before registering.</p>
+        <section className="tampohay-description-section" aria-labelledby="tampohay-share-costs-title">
+          <h4 id="tampohay-share-costs-title">Share contribution</h4>
+          <div className="tampohay-table-wrap">
+            <table className="tampohay-table tampohay-description-table">
+              <thead><tr><th scope="col">Shares</th><th scope="col">Each quincena</th><th scope="col">Monthly total</th></tr></thead>
+              <tbody>{[1, 2, 3, 4, 5].map((count) => <tr key={count}><td>{count} share{count === 1 ? "" : "s"}</td><td>{money(count * 500)}</td><td>{money(count * 1000)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+        <section className="tampohay-description-section" aria-labelledby="tampohay-membership-details-title">
+          <h4 id="tampohay-membership-details-title">Membership and payment details</h4>
+          <div className="tampohay-table-wrap">
+            <table className="tampohay-table tampohay-description-details-table">
+              <thead><tr><th scope="col">Item</th><th scope="col">Description</th></tr></thead>
+              <tbody>
+                <tr><td>Share limit</td><td>Each person may register a minimum of 1 share and a maximum of 5 shares for the selected year.</td></tr>
+                <tr><td>Quincena periods</td><td>The 1st–15th and the 16th through the last day of each month.</td></tr>
+                <tr><td>Payment due</td><td>Each quincena contribution is due within two days after its payroll date.</td></tr>
+                <tr><td>Late contribution fee</td><td>₱30 for each unpaid quincena after two full days have passed from its payroll date.</td></tr>
+                <tr><td>Registration fee</td><td>₱20 per registration, paid separately from share contributions.</td></tr>
+                <tr><td>Cash loan access</td><td>Approved members may apply, subject to available funds and Super Admin review.</td></tr>
+                <tr><td>Cash loan terms</td><td>Interest is 5% per month. Choose a repayment term from 1 to 6 months.</td></tr>
+                <tr><td>Overdue loan installment</td><td>A ₱30 fee applies to each monthly installment left unpaid after its due date.</td></tr>
+                <tr><td>Annual release eligibility</td><td>Your registration must be approved before January 20 of the selected year.</td></tr>
+                <tr><td>Annual release amount</td><td>Your paid contributions plus your share-based portion of the release pool. The pool includes loan interest, late fees, and registration fees.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </Dialog>}
+
     {registrationDialog && <Dialog title={registrationDialog === "shares" ? "Tampohay registration" : "Confirm registration"} onClose={() => setRegistrationDialog(null)}>
       {error && <p className="tampohay-message is-error" role="alert">{error}</p>}
       {registrationDialog === "shares" ? <form className="tampohay-dialog-body" onSubmit={submitRegistration}><p className="muted">Choose 1–5 shares. Each share costs ₱500 per quincena (₱1,000 per month). The ₱20 registration fee is paid separately.</p><label>Number of shares<select value={shareCount} onChange={(event) => setShareCount(Number(event.target.value))}>{[1, 2, 3, 4, 5].map((count) => <option key={count} value={count}>{count} · {money(count * 500)} per quincena · {money(count * 1000)} per month</option>)}</select></label><p className="tampohay-release-note">Quincena means the 1st–15th and 16th–end of the month. A ₱30 late fee applies to an unpaid quincena after two full days from payroll.</p><button className="tampohay-primary" type="submit">Register</button></form> : <div className="tampohay-dialog-body"><p>Confirm registration for {year} with {shareCount} share{shareCount === 1 ? "" : "s"}? Your contribution will be {money(shareCount * 500)} per quincena and {money(shareCount * 1000)} per month.</p><div className="tampohay-dialog-actions"><button type="button" className="tampohay-secondary" onClick={() => setRegistrationDialog("shares")}>Back</button><button type="button" className="tampohay-primary" disabled={busy === "register"} onClick={confirmRegistration}>{busy === "register" ? "Submitting…" : "Confirm registration"}</button></div></div>}
@@ -528,6 +564,6 @@ function EmptyRow({ columns, text }: { columns: number; text: string }) {
   return <tr><td colSpan={columns} className="tampohay-empty">{text}</td></tr>;
 }
 
-function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  return <div className="tampohay-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="tampohay-modal" role="dialog" aria-modal="true" aria-labelledby="tampohay-dialog-title"><header><h3 id="tampohay-dialog-title">{title}</h3><button type="button" aria-label="Close" onClick={onClose}>×</button></header>{children}</section></div>;
+function Dialog({ title, children, onClose, className }: { title: string; children: ReactNode; onClose: () => void; className?: string }) {
+  return <div className="tampohay-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className={`tampohay-modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby="tampohay-dialog-title"><header><h3 id="tampohay-dialog-title">{title}</h3><button type="button" aria-label="Close" onClick={onClose}>×</button></header>{children}</section></div>;
 }

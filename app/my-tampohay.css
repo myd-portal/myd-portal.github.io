@@ -7,7 +7,12 @@
 .tampohay-year select,.tampohay-search input,.tampohay-dialog-body input,.tampohay-dialog-body select,.tampohay-payroll-form input,.tampohay-payroll-form select{background:#fff;border:1px solid var(--line);border-radius:9px;box-sizing:border-box;color:var(--ink);font:inherit;font-weight:450;min-height:42px;padding:9px 11px;width:100%}
 .tampohay-registration-card,.tampohay-workspace,.tampohay-member-section,.tampohay-release-admin{background:#fff;border:1px solid var(--line);border-radius:16px;max-width:none;min-width:0;padding:20px;width:100%}
 .tampohay-registration-card{align-items:center;display:flex;gap:18px;justify-content:space-between}
+.tampohay-registration-info{display:grid;gap:5px;min-width:0}
 .tampohay-registration-card h3,.tampohay-member-section h3{color:var(--ink);font-size:18px;margin:2px 0 0}
+.tampohay-registration-title{align-items:center;display:flex;flex-wrap:wrap;gap:10px 14px}
+.tampohay-description-link{background:transparent;border:0;color:var(--accent-dark);cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.tampohay-description-link:hover{color:var(--accent)}
+.tampohay-description-link:focus-visible{border-radius:4px;outline:2px solid var(--accent);outline-offset:3px}
 .tampohay-release-note{color:#7a6040;font-size:12px;margin:8px 0 0}
 .tampohay-primary,.tampohay-secondary,.tampohay-actions button,.tampohay-paid-toggle{border:0;border-radius:9px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;min-height:39px;padding:9px 13px;transition:background .16s ease,opacity .16s ease}
 .tampohay-primary{background:var(--accent);color:#fff;white-space:nowrap}
@@ -80,6 +85,7 @@
 .tampohay-message.is-success{background:#eaf6e8;color:#27623a}
 .tampohay-modal-backdrop{align-items:center;background:rgb(17 29 22 / 48%);display:flex;inset:0;justify-content:center;padding:18px;position:fixed;z-index:1200}
 .tampohay-modal{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 22px 70px rgb(10 20 14 / 24%);max-height:min(90vh,720px);max-width:460px;overflow:auto;width:100%}
+.tampohay-descriptions-modal{max-height:min(90vh,840px);max-width:880px}
 .tampohay-modal>header{align-items:center;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;padding:15px 18px}
 .tampohay-modal>header h3{color:var(--ink);font-size:17px;margin:0}
 .tampohay-modal>header button{background:transparent;border:0;color:#617066;cursor:pointer;font-size:24px;line-height:1;padding:0 3px}
@@ -87,6 +93,17 @@
 .tampohay-dialog-body{display:grid;gap:14px;padding:18px}
 .tampohay-dialog-body>p{color:#516258;font-size:13px;line-height:1.55;margin:0}
 .tampohay-dialog-body>.tampohay-primary{justify-self:start}
+.tampohay-description-body{display:grid;gap:18px;padding:18px}
+.tampohay-description-body>.muted{font-size:13px;line-height:1.5;margin:0}
+.tampohay-description-section{display:grid;gap:8px;min-width:0}
+.tampohay-description-section h4{color:var(--ink);font-size:14px;margin:0}
+.tampohay-description-table,.tampohay-description-details-table{font-size:12px;min-width:0;table-layout:fixed}
+.tampohay-description-table th,.tampohay-description-table td,.tampohay-description-details-table th,.tampohay-description-details-table td{white-space:normal}
+.tampohay-description-table th:first-child{width:24%}
+.tampohay-description-table th:nth-child(2){width:38%}
+.tampohay-description-table th:nth-child(3){width:38%}
+.tampohay-description-details-table td:first-child{color:#34483b;font-weight:700;width:26%}
+.tampohay-description-details-table td{line-height:1.45;vertical-align:top}
 .tampohay-dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .tampohay-loan-estimate{background:#f6f8f6;border-radius:10px;display:grid;gap:8px;padding:12px}
 .tampohay-loan-estimate p{color:#637168;display:flex;font-size:13px;justify-content:space-between;margin:0}
@@ -104,7 +121,7 @@
 @media(max-width:760px){.tampohay-workspace{grid-template-columns:1fr}.tampohay-tabs{display:flex;overflow:auto;padding:1px 1px 5px}.tampohay-tabs-heading{align-self:center;flex:0 0 auto;margin:0 4px 0 1px}.tampohay-tabs button{flex:0 0 auto;width:auto;white-space:nowrap}.tampohay-release-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.tampohay-registration-card{align-items:flex-start;flex-direction:column}.tampohay-section-heading{flex-direction:column}}
 @media(max-width:1000px){.tampohay-admin-toolbar{grid-template-columns:1fr}.tampohay-search{max-width:none}}
 @media(max-width:760px){.tampohay-payroll-form{grid-template-columns:repeat(2,minmax(0,1fr))}.tampohay-payroll-form>.tampohay-primary{grid-column:span 2}}
-@media(max-width:480px){.tampohay-heading{align-items:flex-start;flex-direction:column}.tampohay-year{width:100%}.tampohay-registration-card,.tampohay-workspace,.tampohay-member-section{padding:14px}.tampohay-release-summary{grid-template-columns:1fr 1fr}.tampohay-release-summary>div{padding:10px}.tampohay-release-summary strong{font-size:14px}.tampohay-dialog-actions{justify-content:stretch}.tampohay-dialog-actions>*{flex:1}}
+@media(max-width:480px){.tampohay-heading{align-items:flex-start;flex-direction:column}.tampohay-year{width:100%}.tampohay-registration-card,.tampohay-workspace,.tampohay-member-section{padding:14px}.tampohay-release-summary{grid-template-columns:1fr 1fr}.tampohay-release-summary>div{padding:10px}.tampohay-release-summary strong{font-size:14px}.tampohay-dialog-actions{justify-content:stretch}.tampohay-dialog-actions>*{flex:1}.tampohay-description-body{padding:14px}.tampohay-description-table th,.tampohay-description-table td,.tampohay-description-details-table th,.tampohay-description-details-table td{padding:9px 7px}.tampohay-description-table th{font-size:10px}.tampohay-description-details-table td:first-child{width:30%}}
 
 .tampohay-delete-confirm{background:#b43e35}
 .tampohay-delete-confirm:hover:not(:disabled){background:#96352e}
