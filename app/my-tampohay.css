@@ -10,8 +10,8 @@
 .tampohay-registration-info{display:grid;gap:5px;min-width:0}
 .tampohay-registration-card h3,.tampohay-member-section h3{color:var(--ink);font-size:18px;margin:2px 0 0}
 .tampohay-registration-title{align-items:center;display:flex;flex-wrap:wrap;gap:10px 14px}
-.tampohay-description-link{background:transparent;border:0;color:var(--accent-dark);cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
-.tampohay-description-link:hover{color:var(--accent)}
+.tampohay-description-link{background:transparent;border:0;color:var(--accent-dark);cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:4px 0;text-decoration:none;transition:none}
+.tampohay-description-link:hover,.tampohay-description-link:active{background:transparent;box-shadow:none;color:var(--accent-dark);filter:none;text-decoration:none;transform:none}
 .tampohay-description-link:focus-visible{border-radius:4px;outline:2px solid var(--accent);outline-offset:3px}
 .tampohay-release-note{color:#7a6040;font-size:12px;margin:8px 0 0}
 .tampohay-primary,.tampohay-secondary,.tampohay-actions button,.tampohay-paid-toggle{border:0;border-radius:9px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;min-height:39px;padding:9px 13px;transition:background .16s ease,opacity .16s ease}
