@@ -94,7 +94,9 @@ function errorText(cause: unknown, fallback: string) {
 
 export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuperAdmin: boolean }) {
   const currentYear = new Date().getFullYear();
-  const [year, setYear] = useState(currentYear);
+  const defaultYear = isSuperAdmin ? currentYear : Math.max(currentYear, 2027);
+  const yearOptions = isSuperAdmin ? [currentYear, currentYear - 1, currentYear + 1] : [defaultYear, defaultYear + 1];
+  const [year, setYear] = useState(defaultYear);
   const [payrollMonthYear, setPayrollMonthYear] = useState(`${currentYear}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
   const [payrollPeriod, setPayrollPeriod] = useState<1 | 2>(1);
   const [payrollDate, setPayrollDate] = useState("");
@@ -314,7 +316,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
   return <section className="tampohay-page" aria-labelledby="tampohay-title">
     <header className="tampohay-heading">
       <div><p className="eyebrow">{isSuperAdmin ? "Admin Panel" : "Member services"}</p><h2 id="tampohay-title">{isSuperAdmin ? "Tampohay" : "myTampohay"}</h2><p className="muted">Share registration, quincena contributions, cash loans, and annual release.</p></div>
-      <label className="tampohay-year">Tampohay year<select value={year} onChange={(event) => { const selectedYear = Number(event.target.value); setYear(selectedYear); setPayrollMonthYear(`${selectedYear}-${payrollMonthYear.split("-")[1] ?? "01"}`); setSearch(""); setError(""); setNotice(""); }}><option value={currentYear}>{currentYear}</option>{isSuperAdmin && <option value={currentYear - 1}>{currentYear - 1}</option>}<option value={currentYear + 1}>{currentYear + 1}</option></select></label>
+      <label className="tampohay-year">Tampohay year<select value={year} onChange={(event) => { const selectedYear = Number(event.target.value); setYear(selectedYear); setPayrollMonthYear(`${selectedYear}-${payrollMonthYear.split("-")[1] ?? "01"}`); setSearch(""); setError(""); setNotice(""); }}>{yearOptions.map((optionYear) => <option key={optionYear} value={optionYear}>{optionYear}</option>)}</select></label>
     </header>
 
     {error && !registrationDialog && !loanDialog && <p className="tampohay-message is-error" role="alert">{error}</p>}
