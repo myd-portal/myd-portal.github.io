@@ -115,6 +115,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
   const [search, setSearch] = useState("");
   const [shareCount, setShareCount] = useState(1);
   const [descriptionsDialog, setDescriptionsDialog] = useState(false);
+  const [payHereDialog, setPayHereDialog] = useState(false);
   const [registrationDialog, setRegistrationDialog] = useState<"shares" | "confirm" | null>(null);
   const [registrationToDelete, setRegistrationToDelete] = useState<Registration | null>(null);
   const [loanDialog, setLoanDialog] = useState<"details" | "confirm" | null>(null);
@@ -321,7 +322,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
 
     {!isSuperAdmin && <section className="tampohay-registration-card">
       <div className="tampohay-registration-info"><p className="eyebrow">{registration?.status === "Approved" ? "Membership approved" : registration?.status === "Pending" ? "Awaiting approval" : "Registration"}</p><div className="tampohay-registration-title"><h3>{registration?.status === "Approved" ? `${registration.shares} share${registration.shares === 1 ? "" : "s"} · ${year}` : registration?.status === "Pending" ? "Your registration is under review" : "Join Tampohay"}</h3><button className="tampohay-description-link plain-action" type="button" onClick={() => setDescriptionsDialog(true)}>Click Descriptions Here</button></div></div>
-      {!registration && <button className="tampohay-primary" type="button" onClick={() => { setShareCount(1); setRegistrationDialog("shares"); }}>Register</button>}
+      {!registration && <div className="tampohay-registration-actions"><button className="tampohay-secondary" type="button" onClick={() => setPayHereDialog(true)}>Pay Here</button><button className="tampohay-primary" type="button" onClick={() => { setShareCount(1); setRegistrationDialog("shares"); }}>Register</button></div>}
       {registration?.status === "Deleted" && <p className="tampohay-release-note">This year&apos;s registration was deleted by the Super Admin.</p>}
     </section>}
 
@@ -338,8 +339,9 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
       </nav>
 
       <div className="tampohay-content">
-        {isSuperAdmin && adminTab !== "Money Pot" && <div className="tampohay-admin-toolbar">
+        {isSuperAdmin && adminTab !== "Money Pot" && <div className={`tampohay-admin-toolbar${adminTab === "Cash Loan" ? " is-loan" : ""}`}>
           <label className="tampohay-search">Search Tampohay records<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or unit" /></label>
+          {adminTab !== "Cash Loan" && <>
           <form className="tampohay-payroll-form" onSubmit={savePayrollDate}>
             <label>Month Year<input type="month" min={`${currentYear - 1}-01`} max={`${currentYear + 1}-12`} value={payrollMonthYear} onChange={(event) => { const value = event.target.value; if (!/^\d{4}-\d{2}$/.test(value)) return; setPayrollMonthYear(value); setYear(Number(value.slice(0, 4))); setSearch(""); }} required /></label>
             <label>Payroll Date<input type="date" value={payrollDate} onChange={(event) => setPayrollDate(event.target.value)} required /></label>
@@ -347,6 +349,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
             <button className="tampohay-primary" type="submit" disabled={!payrollDate || busy === "payroll-date"}>{busy === "payroll-date" ? "Saving…" : "Save"}</button>
           </form>
           <p className="tampohay-payroll-note">An unpaid quincena gets a one-time ₱30 late fee after two full days from its payroll date.</p>
+          </>}
         </div>}
         {loading ? <p className="muted">Loading Tampohay records…</p> : isSuperAdmin ? <>
           {adminTab === "Registrants" && <div className="tampohay-table-wrap">
@@ -409,7 +412,8 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
 
           {adminTab === "Cash Loan" && <section className="tampohay-loan-admin">
             <div className="tampohay-loan-funds-summary"><span>Available cash loan funds</span><strong>{availableCashLoanFunds === null ? "Loading…" : money(availableCashLoanFunds)}</strong></div>
-            <div className="tampohay-table-wrap">
+            <p className="tampohay-loan-scroll-hint">Scroll horizontally to view all loan details.</p>
+            <div className="tampohay-table-wrap tampohay-loan-table-wrap" role="region" aria-label="Cash loan applications" tabIndex={0}>
             <table className="tampohay-table tampohay-loan-table">
               <thead><tr><th>Date</th><th>Name</th><th>Unit</th><th>Loan Amount</th><th>Interest</th><th>Loan Term</th><th>Due</th><th>Monthly</th><th>Overdue Penalty</th><th>Total</th><th>Status / Action</th></tr></thead>
               <tbody>
@@ -502,6 +506,18 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
         </>}
       </div>
     </div>
+
+    {payHereDialog && <Dialog title="Pay Tampohay registration fee" className="tampohay-payment-modal" onClose={() => setPayHereDialog(false)}>
+      <div className="tampohay-payment-body">
+        <p>Scan this QR code to pay the ₱20 registration fee.</p>
+        <img className="tampohay-payment-qr" src="/QR.jpg" alt="Tampohay registration payment QR code" />
+        <dl className="tampohay-payment-details">
+          <div><dt>Account Name</dt><dd>James Rosales</dd></div>
+          <div><dt>Account No.</dt><dd>1610 1302 820</dd></div>
+        </dl>
+        <button className="tampohay-primary" type="button" onClick={() => setPayHereDialog(false)}>Done</button>
+      </div>
+    </Dialog>}
 
     {descriptionsDialog && <Dialog title="Tampohay descriptions" className="tampohay-descriptions-modal" onClose={() => setDescriptionsDialog(false)}>
       <div className="tampohay-description-body">

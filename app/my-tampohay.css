@@ -7,6 +7,7 @@
 .tampohay-year select,.tampohay-search input,.tampohay-dialog-body input,.tampohay-dialog-body select,.tampohay-payroll-form input,.tampohay-payroll-form select{background:#fff;border:1px solid var(--line);border-radius:9px;box-sizing:border-box;color:var(--ink);font:inherit;font-weight:450;min-height:42px;padding:9px 11px;width:100%}
 .tampohay-registration-card,.tampohay-workspace,.tampohay-member-section,.tampohay-release-admin{background:#fff;border:1px solid var(--line);border-radius:16px;max-width:none;min-width:0;padding:20px;width:100%}
 .tampohay-registration-card{align-items:center;display:flex;gap:18px;justify-content:space-between}
+.tampohay-registration-actions{align-items:center;display:flex;flex:0 0 auto;flex-wrap:wrap;gap:9px}
 .tampohay-registration-info{display:grid;gap:5px;min-width:0}
 .tampohay-registration-card h3,.tampohay-member-section h3{color:var(--ink);font-size:18px;margin:2px 0 0}
 .tampohay-registration-title{align-items:center;display:flex;flex-wrap:wrap;gap:10px 14px}
@@ -29,6 +30,8 @@
 .tampohay-tabs button.is-active .tampohay-tab-number{background:#dcecdf;border-color:#c9ddcd;color:#24573a}
 .tampohay-content{align-content:start;display:grid;gap:14px;min-width:0;padding:4px}
 .tampohay-admin-toolbar{align-items:end;display:grid;gap:14px;grid-template-columns:minmax(200px,.8fr) minmax(0,1.6fr)}
+.tampohay-admin-toolbar.is-loan{grid-template-columns:minmax(0,1fr)}
+.tampohay-admin-toolbar.is-loan .tampohay-search{max-width:420px}
 .tampohay-search{max-width:360px}
 .tampohay-payroll-form{align-items:end;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(115px,1fr)) auto}
 .tampohay-payroll-form>.tampohay-primary{min-height:42px}
@@ -51,6 +54,9 @@
 .tampohay-contribution-table .tampohay-paid-toggle{font-size:11px;min-height:30px;min-width:88px;padding:5px 7px}
 .tampohay-contribution-table .tampohay-paid-total{background:#e7f5e7;color:#24573a;font-weight:750}
 .tampohay-loan-table{min-width:1280px}
+.tampohay-loan-admin{display:grid;gap:12px;min-width:0}
+.tampohay-loan-table-wrap{min-width:0;overscroll-behavior-x:contain;width:100%}
+.tampohay-loan-scroll-hint{color:#748078;font-size:11px;margin:0}
 .tampohay-empty{color:#748078;padding:24px!important;text-align:center!important}
 .tampohay-status{border-radius:999px;display:inline-flex;font-size:11px;font-weight:700;padding:4px 8px;white-space:nowrap}
 .tampohay-status.status-pending{background:#fff2d5;color:#775514}
@@ -85,6 +91,16 @@
 .tampohay-message.is-success{background:#eaf6e8;color:#27623a}
 .tampohay-modal-backdrop{align-items:center;background:rgb(17 29 22 / 48%);display:flex;inset:0;justify-content:center;padding:18px;position:fixed;z-index:1200}
 .tampohay-modal{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 22px 70px rgb(10 20 14 / 24%);max-height:min(90vh,720px);max-width:460px;overflow:auto;width:100%}
+.tampohay-payment-modal{max-width:420px}
+.tampohay-payment-body{display:grid;gap:14px;padding:18px}
+.tampohay-payment-body>p{color:#516258;font-size:13px;line-height:1.5;margin:0;text-align:center}
+.tampohay-payment-qr{background:#fff;border:1px solid var(--line);border-radius:12px;justify-self:center;max-height:min(48vh,360px);object-fit:contain;padding:8px;width:min(100%,320px)}
+.tampohay-payment-details{border:1px solid #e6ece7;border-radius:10px;display:grid;gap:0;margin:0;overflow:hidden}
+.tampohay-payment-details>div{align-items:center;display:flex;gap:12px;justify-content:space-between;padding:10px 12px}
+.tampohay-payment-details>div+div{border-top:1px solid #e6ece7}
+.tampohay-payment-details dt{color:#69776f;font-size:12px}
+.tampohay-payment-details dd{color:var(--ink);font-size:13px;font-weight:700;margin:0;text-align:right}
+.tampohay-payment-body>.tampohay-primary{justify-self:end}
 .tampohay-descriptions-modal{max-height:min(90vh,840px);max-width:880px}
 .tampohay-modal>header{align-items:center;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;padding:15px 18px}
 .tampohay-modal>header h3{color:var(--ink);font-size:17px;margin:0}
