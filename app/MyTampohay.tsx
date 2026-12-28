@@ -94,8 +94,8 @@ function errorText(cause: unknown, fallback: string) {
 
 export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuperAdmin: boolean }) {
   const currentYear = new Date().getFullYear();
-  const defaultYear = isSuperAdmin ? currentYear : Math.max(currentYear, 2027);
-  const yearOptions = isSuperAdmin ? [currentYear, currentYear - 1, currentYear + 1] : [defaultYear, defaultYear + 1];
+  const defaultYear = Math.max(currentYear, 2027);
+  const yearOptions = isSuperAdmin ? [currentYear - 1, defaultYear] : [defaultYear, defaultYear + 1];
   const [year, setYear] = useState(defaultYear);
   const [payrollMonthYear, setPayrollMonthYear] = useState(`${currentYear}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
   const [payrollPeriod, setPayrollPeriod] = useState<1 | 2>(1);
