@@ -120,7 +120,7 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
       registrationFeeTotal,
       totalMoneyCollection,
       outstandingLoanPrincipal: outstandingLoanPrincipalTotal,
-      availableFunds: money(Math.max(0, totalMoneyCollection - outstandingLoanPrincipalTotal)),
+      availableFunds: totalMoneyCollection,
     };
   }
 

@@ -225,7 +225,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
       total: Math.round((paidContributions + releasePool) * 100) / 100,
     };
   }, [contributions, loans, payrollDates, registrations, today]);
-  const availableCashLoanFunds = moneyPotSummary?.year === year ? moneyPotSummary.availableFunds : null;
+  const availableCashLoanFunds = moneyPotSummary?.year === year ? moneyPot.total : null;
   const loanExceedsAvailableFunds = availableCashLoanFunds === null || loanAmount > availableCashLoanFunds;
   const selectedRegistration = isSuperAdmin ? null : registration;
   const hasApprovedRegistration = selectedRegistration?.status === "Approved";
@@ -474,7 +474,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
             <div className="tampohay-money-pot-available">
               <div><span>Outstanding approved loan principal</span><strong>{moneyPotSummary?.year === year ? money(moneyPotSummary.outstandingLoanPrincipal) : "Loading…"}</strong></div>
               <div><span>Available for cash loans</span><strong>{availableCashLoanFunds === null ? "Loading…" : money(availableCashLoanFunds)}</strong></div>
-              <p>Cash loan approvals are limited to Total Money Collection less the principal still owed on approved loans.</p>
+              <p>Available for cash loans matches Total Money Collection. Outstanding approved loan principal is shown separately.</p>
             </div>
             <div className="tampohay-release-summary">
               <div><span>Paid contributions</span><strong>{money(moneyPot.paidContributions)}</strong></div>
