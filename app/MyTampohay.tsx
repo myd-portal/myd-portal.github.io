@@ -324,7 +324,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
 
     {!isSuperAdmin && <section className="tampohay-registration-card">
       <div className="tampohay-registration-info"><p className="eyebrow">{registration?.status === "Approved" ? "Membership approved" : registration?.status === "Pending" ? "Awaiting approval" : "Registration"}</p><div className="tampohay-registration-title"><h3>{registration?.status === "Approved" ? `${registration.shares} share${registration.shares === 1 ? "" : "s"} · ${year}` : registration?.status === "Pending" ? "Your registration is under review" : "Join Tampohay"}</h3><button className="tampohay-description-link plain-action" type="button" onClick={() => setDescriptionsDialog(true)}>Click Descriptions Here</button></div></div>
-      {!registration && <div className="tampohay-registration-actions"><button className="tampohay-secondary" type="button" onClick={() => setPayHereDialog(true)}>Pay Here</button><button className="tampohay-primary" type="button" onClick={() => { setShareCount(1); setRegistrationDialog("shares"); }}>Register</button></div>}
+      <div className="tampohay-registration-actions"><button className="tampohay-secondary" type="button" onClick={() => setPayHereDialog(true)}>Pay Here</button>{!registration && <button className="tampohay-primary" type="button" onClick={() => { setShareCount(1); setRegistrationDialog("shares"); }}>Register</button>}</div>
       {registration?.status === "Deleted" && <p className="tampohay-release-note">This year&apos;s registration was deleted by the Super Admin.</p>}
     </section>}
 
