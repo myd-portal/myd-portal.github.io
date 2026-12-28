@@ -1156,6 +1156,17 @@ function addTampohayMonths(value, months) {
   return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
 }
 
+function maxTampohayLoanTermForYear(year, startDate = tampohayDateKey()) {
+  const latestDueDate = `${year}-11-30`;
+  const firstDueDate = addTampohayMonths(startDate, 1);
+  let maxTerm = 0;
+  for (let term = 1; term <= 6; term += 1) {
+    if (addTampohayMonths(firstDueDate, term - 1) > latestDueDate) break;
+    maxTerm = term;
+  }
+  return maxTerm;
+}
+
 function addTampohayDays(value, days) {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
@@ -1337,8 +1348,14 @@ async function applyTampohayLoan(db, identity, data) {
   const year = normalizeTampohayYear(data.year);
   const amount = tampohayMoney(Number(data.amount));
   const termMonths = Number(data.termMonths);
-  if (!Number.isFinite(amount) || amount < 1 || amount > 1000000 || !Number.isInteger(termMonths) || termMonths < 1 || termMonths > 6) {
-    tampohayFail("invalid-argument", "Enter a valid loan amount and a term from 1 to 6 months.");
+  if (!Number.isFinite(amount) || amount < 500 || amount > 100000) {
+    tampohayFail("invalid-argument", "Enter a cash loan amount from ₱500 to ₱100,000.");
+  }
+  const maxAllowedTerm = maxTampohayLoanTermForYear(year);
+  if (!Number.isInteger(termMonths) || termMonths < 1 || termMonths > maxAllowedTerm) {
+    tampohayFail("invalid-argument", maxAllowedTerm === 0
+      ? `No repayment term is available. The final installment must be due by November 30, ${year}.`
+      : `Choose a repayment term from 1 to ${maxAllowedTerm} month${maxAllowedTerm === 1 ? "" : "s"} so the final installment is due by November 30, ${year}.`);
   }
   const registration = await db.get(`tampohayRegistrations/${tampohayRegistrationId(year, identity.uid)}`);
   if (!registration || registration.status !== "Approved") {
@@ -1383,13 +1400,17 @@ async function reviewTampohayLoan(db, identity, data) {
     const loan = await db.get(path, transaction);
     if (!loan) tampohayFail("not-found", "The Tampohay loan was not found.");
     if (loan.status !== "Pending") tampohayFail("failed-precondition", "Only pending loans can be reviewed.");
+    const approvedAt = new Date();
     if (status === "Approved") {
+      const maxAllowedTerm = maxTampohayLoanTermForYear(Number(loan.year), tampohayDateKey(approvedAt));
+      if (!Number.isInteger(loan.termMonths) || loan.termMonths < 1 || loan.termMonths > maxAllowedTerm) {
+        tampohayFail("failed-precondition", `This loan term would extend beyond November 30, ${loan.year}. Ask the member to reapply with a shorter term.`);
+      }
       const moneyPot = await calculateTampohayMoneyPot(db, Number(loan.year), transaction);
       if (Number(loan.amount) > moneyPot.availableFunds) {
         tampohayFail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
       }
     }
-    const approvedAt = new Date();
     return { result: true, writes: [patchDocument(db, path, {
       status,
       approvedAt: status === "Approved" ? approvedAt : null,
@@ -1451,7 +1472,7 @@ async function calculateTampohayMoneyPot(db, year, transaction) {
   const loanInterestTotal = tampohayMoney(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? Number(loan.interestAmount || 0) : 0), 0));
   const loanPenaltyTotal = tampohayMoney(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? overdueTampohayInstallments(loan) * 30 : 0), 0));
   const contributionPenaltyTotal = lateTampohayContributionPenalty(contributionRows, payrollRows, activeUserIds);
-  const registrationFeeTotal = tampohayMoney(registrationRows.reduce((total, record) => total + (record.status === "Deleted" ? 0 : Number(record.registrationFeeAmount ?? 20)), 0));
+  const registrationFeeTotal = tampohayMoney(registrationRows.reduce((total, record) => total + (record.status === "Approved" ? Number(record.registrationFeeAmount ?? 20) : 0), 0));
   const totalMoneyCollection = tampohayMoney(paidContributionTotal + loanInterestTotal + loanPenaltyTotal + contributionPenaltyTotal + registrationFeeTotal);
   const outstandingLoanPrincipal = tampohayMoney(loanRows.reduce((total, loan) => total + outstandingTampohayLoanPrincipal(loan), 0));
   return {
@@ -1466,7 +1487,7 @@ async function calculateTampohayMoneyPot(db, year, transaction) {
     registrationFeeTotal,
     totalMoneyCollection,
     outstandingLoanPrincipal,
-    availableFunds: tampohayMoney(Math.max(0, totalMoneyCollection - outstandingLoanPrincipal)),
+    availableFunds: totalMoneyCollection,
   };
 }
 
