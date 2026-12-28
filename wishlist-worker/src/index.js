@@ -1362,6 +1362,9 @@ async function applyTampohayLoan(db, identity, data) {
     tampohayFail("failed-precondition", "Your Tampohay registration must be approved before applying for a loan.");
   }
   const moneyPot = await calculateTampohayMoneyPot(db, year);
+  if (!moneyPot.contributionRows.some((contribution) => contribution.userId === identity.uid && contribution.paid)) {
+    tampohayFail("failed-precondition", `At least one paid cash contribution for ${year} is required before applying for a loan.`);
+  }
   if (amount > moneyPot.availableFunds) {
     tampohayFail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
   }
@@ -1407,6 +1410,9 @@ async function reviewTampohayLoan(db, identity, data) {
         tampohayFail("failed-precondition", `This loan term would extend beyond November 30, ${loan.year}. Ask the member to reapply with a shorter term.`);
       }
       const moneyPot = await calculateTampohayMoneyPot(db, Number(loan.year), transaction);
+      if (!moneyPot.contributionRows.some((contribution) => contribution.userId === loan.userId && contribution.paid)) {
+        tampohayFail("failed-precondition", `At least one paid cash contribution for ${loan.year} is required before a loan can be approved.`);
+      }
       if (Number(loan.amount) > moneyPot.availableFunds) {
         tampohayFail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
       }
