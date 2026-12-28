@@ -105,7 +105,7 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     const loanInterestTotal = money(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? Number(loan.interestAmount || 0) : 0), 0));
     const loanPenaltyTotal = money(loanRows.reduce((total, loan) => total + (loan.status === "Approved" ? overdueCount(loan) * overduePenalty : 0), 0));
     const contributionPenaltyTotal = lateContributionPenalty(contributionRows, payrollRows, activeUserIds);
-    const registrationFeeTotal = money(registrationRows.reduce((total, record) => total + (record.status === "Deleted" ? 0 : Number(record.registrationFeeAmount ?? registrationFee)), 0));
+    const registrationFeeTotal = money(registrationRows.reduce((total, record) => total + (record.status === "Approved" ? Number(record.registrationFeeAmount ?? registrationFee) : 0), 0));
     const totalMoneyCollection = money(paidContributionTotal + loanInterestTotal + loanPenaltyTotal + contributionPenaltyTotal + registrationFeeTotal);
     const outstandingLoanPrincipalTotal = money(loanRows.reduce((total, loan) => total + outstandingLoanPrincipal(loan), 0));
     return {
@@ -454,7 +454,7 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     );
     const registrationFeeTotal = money(registrationSnapshot.docs.reduce((total, snapshot) => {
       const record = snapshot.data();
-      return total + (record.status === "Deleted" ? 0 : Number(record.registrationFeeAmount ?? registrationFee));
+      return total + (record.status === "Approved" ? Number(record.registrationFeeAmount ?? registrationFee) : 0);
     }, 0));
     const releasePool = money(interestTotal + penaltyTotal + contributionPenaltyTotal + registrationFeeTotal);
     const perShareInterest = shareTotal > 0 ? money(releasePool / shareTotal) : 0;

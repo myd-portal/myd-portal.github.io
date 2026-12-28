@@ -212,7 +212,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
       .filter((item) => activeUserIds.has(item.userId))
       .reduce((total, item) => total + contributionLatePenalty(item, payrollDates, today), 0);
     const registrationFees = registrations
-      .filter((item) => item.status !== "Deleted")
+      .filter((item) => item.status === "Approved")
       .reduce((total, item) => total + (Number.isFinite(Number(item.registrationFeeAmount)) ? Number(item.registrationFeeAmount) : 20), 0);
     const releasePool = Math.round((loanInterest + overduePenalties + contributionPenalties + registrationFees) * 100) / 100;
     return {
@@ -469,7 +469,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
             <div className="tampohay-money-pot-total">
               <span>Total Money Collection</span>
               <strong>{money(moneyPot.total)}</strong>
-              <p>For {year}: paid contributions, approved loan interest, late contribution fees, loan overdue penalties, and registration fees.</p>
+              <p>For {year}: paid contributions, approved loan interest, late contribution fees, loan overdue penalties, and fees from approved registrations.</p>
             </div>
             <div className="tampohay-money-pot-available">
               <div><span>Outstanding approved loan principal</span><strong>{moneyPotSummary?.year === year ? money(moneyPotSummary.outstandingLoanPrincipal) : "Loading…"}</strong></div>
@@ -483,7 +483,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
               <div><span>Loan overdue penalties</span><strong>{money(moneyPot.overduePenalties)}</strong></div>
               <div><span>Registration fees (₱20 each)</span><strong>{money(moneyPot.registrationFees)}</strong></div>
             </div>
-            <p className="muted">Registration fees include every non-deleted registration for this year.</p>
+            <p className="muted">Registration fees include approved registrations only.</p>
           </section>}
         </> : <>
           {userTab === "myContribution" && <section className="tampohay-member-section"><h3>myContribution · {year}</h3>{hasApprovedRegistration ? <><p className="muted">Each share is ₱500 per quincena (₱1,000 per month). With {selectedRegistration.shares} share{selectedRegistration.shares === 1 ? "" : "s"}, each paid quincena contributes {money(selectedRegistration.shares * 500)} and the monthly total is {money(selectedRegistration.shares * 1000)}. A ₱30 late fee applies after two full days from the payroll date.</p><div className="tampohay-table-wrap"><table className="tampohay-table"><thead><tr><th>Month</th><th>1st–15th</th><th>16th–end</th><th>Total paid</th><th>Status</th></tr></thead><tbody>{monthNames.map((month, index) => {
