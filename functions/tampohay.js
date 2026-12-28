@@ -195,6 +195,17 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     });
   }
 
+  function maxLoanTermForYear(year, startDate = manilaDateKey()) {
+    const latestDueDate = `${year}-11-30`;
+    const firstDueDate = addMonthsToDateKey(startDate, 1);
+    let maxTerm = 0;
+    for (let term = minLoanTerm; term <= maxLoanTerm; term += 1) {
+      if (addMonthsToDateKey(firstDueDate, term - 1) > latestDueDate) break;
+      maxTerm = term;
+    }
+    return maxTerm;
+  }
+
   const registerTampohay = onCall({ region: "asia-southeast1" }, async (request) => {
     const user = await requireApprovedUser(request);
     const year = normalizeYear(request.data?.year);
@@ -323,8 +334,14 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     const year = normalizeYear(request.data?.year);
     const amount = money(Number(request.data?.amount));
     const termMonths = Number(request.data?.termMonths);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 1000000 || !Number.isInteger(termMonths) || termMonths < minLoanTerm || termMonths > maxLoanTerm) {
-      fail("invalid-argument", "Enter a valid loan amount and a term from 1 to 6 months.");
+    if (!Number.isFinite(amount) || amount < 1 || amount > 1000000) {
+      fail("invalid-argument", "Enter a valid loan amount.");
+    }
+    const maxAllowedTerm = maxLoanTermForYear(year);
+    if (!Number.isInteger(termMonths) || termMonths < minLoanTerm || termMonths > maxAllowedTerm) {
+      fail("invalid-argument", maxAllowedTerm === 0
+        ? `No repayment term is available. The final installment must be due by November 30, ${year}.`
+        : `Choose a repayment term from 1 to ${maxAllowedTerm} month${maxAllowedTerm === 1 ? "" : "s"} so the final installment is due by November 30, ${year}.`);
     }
     const registrationRef = registrations.doc(registrationId(year, user.uid));
     const registrationSnapshot = await registrationRef.get();
@@ -371,13 +388,17 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
       if (!snapshot.exists) fail("not-found", "The Tampohay loan was not found.");
       const loan = snapshot.data();
       if (loan.status !== "Pending") fail("failed-precondition", "Only pending loans can be reviewed.");
+      const approvedAt = Timestamp.now();
       if (status === "Approved") {
+        const maxAllowedTerm = maxLoanTermForYear(Number(loan.year), manilaDateKey(approvedAt.toDate()));
+        if (!Number.isInteger(loan.termMonths) || loan.termMonths < minLoanTerm || loan.termMonths > maxAllowedTerm) {
+          fail("failed-precondition", `This loan term would extend beyond November 30, ${loan.year}. Ask the member to reapply with a shorter term.`);
+        }
         const moneyPot = await calculateMoneyPot(Number(loan.year), transaction);
         if (Number(loan.amount) > moneyPot.availableFunds) {
           fail("failed-precondition", `Insufficient Money Pot funds. Available for a cash loan: ₱${moneyPot.availableFunds.toFixed(2)}.`);
         }
       }
-      const approvedAt = Timestamp.now();
       transaction.update(ref, {
         status,
         approvedAt: status === "Approved" ? approvedAt : null,

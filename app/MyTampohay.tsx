@@ -65,6 +65,26 @@ function addDaysToDateKey(value: string, days: number) {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
+function addMonthsToDateKey(value: string, months: number) {
+  const [year, month, day] = value.split("-").map(Number);
+  const targetMonth = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonth / 12);
+  const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
+  return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+}
+
+function maxLoanTermForYear(year: number, startDate: string) {
+  const latestDueDate = `${year}-11-30`;
+  const firstDueDate = addMonthsToDateKey(startDate, 1);
+  let maxTerm = 0;
+  for (let term = 1; term <= 6; term += 1) {
+    if (addMonthsToDateKey(firstDueDate, term - 1) > latestDueDate) break;
+    maxTerm = term;
+  }
+  return maxTerm;
+}
+
 function contributionLatePenalty(contribution: Contribution, schedules: PayrollDate[], today: string) {
   const schedule = schedules.find((item) => item.year === contribution.year && item.month === contribution.month && item.period === contribution.period);
   if (!schedule) return 0;
@@ -226,6 +246,8 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
     };
   }, [contributions, loans, payrollDates, registrations, today]);
   const availableCashLoanFunds = moneyPotSummary?.year === year ? moneyPot.total : null;
+  const maxAvailableLoanTerm = maxLoanTermForYear(year, today);
+  const availableLoanTerms = Array.from({ length: maxAvailableLoanTerm }, (_, index) => index + 1);
   const loanExceedsAvailableFunds = availableCashLoanFunds === null || loanAmount > availableCashLoanFunds;
   const selectedRegistration = isSuperAdmin ? null : registration;
   const hasApprovedRegistration = selectedRegistration?.status === "Approved";
@@ -502,7 +524,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
             </tr>;
           })}</tbody></table></div></> : <p className="muted">Your {year} registration must be approved before contributions appear here.</p>}</section>}
 
-          {userTab === "myCashloan" && <section className="tampohay-member-section"><div className="tampohay-section-heading"><div><h3>myCashloan · {year}</h3><p className="muted">Monthly interest is 5% of the loan amount. An unpaid installment past its due date adds a ₱30 penalty.</p></div><button className="tampohay-primary" type="button" disabled={!hasApprovedRegistration || availableCashLoanFunds === null || availableCashLoanFunds <= 0} onClick={() => { setLoanAmount(500); setLoanTerm(1); setLoanDialog("details"); }}>Apply for a Cash Loan</button></div>{loans.length ? <div className="tampohay-table-wrap"><table className="tampohay-table"><thead><tr><th>Loan amount</th><th>Term</th><th>Monthly</th><th>Interest</th><th>Overdue penalty</th><th>Total</th><th>Status</th></tr></thead><tbody>{loans.map((loan) => { const penalty = overdueInstallments(loan) * 30; return <tr key={loan.id}><td>{money(loan.amount)}</td><td>{loan.termMonths} month{loan.termMonths === 1 ? "" : "s"}</td><td>{money(loan.monthlyDue)}</td><td>{money(loan.interestAmount)}</td><td>{money(penalty)}</td><td>{money(loan.totalDue + penalty)}</td><td><span className={`tampohay-status status-${loan.status.toLowerCase()}`}>{loan.status}</span></td></tr>; })}</tbody></table></div> : <p className="muted">No cash loan applications for {year}.</p>}{!hasApprovedRegistration && <p className="tampohay-release-note">Your Tampohay registration must be approved before you can apply.</p>}</section>}
+          {userTab === "myCashloan" && <section className="tampohay-member-section"><div className="tampohay-section-heading"><div><h3>myCashloan · {year}</h3><p className="muted">Monthly interest is 5% of the loan amount. An unpaid installment past its due date adds a ₱30 penalty.</p></div><button className="tampohay-primary" type="button" disabled={!hasApprovedRegistration || availableCashLoanFunds === null || availableCashLoanFunds <= 0 || maxAvailableLoanTerm === 0} onClick={() => { setLoanAmount(500); setLoanTerm(1); setLoanDialog("details"); }}>Apply for a Cash Loan</button></div>{loans.length ? <div className="tampohay-table-wrap"><table className="tampohay-table"><thead><tr><th>Loan amount</th><th>Term</th><th>Monthly</th><th>Interest</th><th>Overdue penalty</th><th>Total</th><th>Status</th></tr></thead><tbody>{loans.map((loan) => { const penalty = overdueInstallments(loan) * 30; return <tr key={loan.id}><td>{money(loan.amount)}</td><td>{loan.termMonths} month{loan.termMonths === 1 ? "" : "s"}</td><td>{money(loan.monthlyDue)}</td><td>{money(loan.interestAmount)}</td><td>{money(penalty)}</td><td>{money(loan.totalDue + penalty)}</td><td><span className={`tampohay-status status-${loan.status.toLowerCase()}`}>{loan.status}</span></td></tr>; })}</tbody></table></div> : <p className="muted">No cash loan applications for {year}.</p>}{!hasApprovedRegistration && <p className="tampohay-release-note">Your Tampohay registration must be approved before you can apply.</p>}{maxAvailableLoanTerm === 0 && <p className="tampohay-release-note">A cash loan must be fully repaid by November 30, {year}. No repayment terms are available for this year.</p>}</section>}
 
           {userTab === "myRelease" && <section className="tampohay-member-section"><h3>myRelease · {year}</h3>{release ? <div className="tampohay-release-summary"><div><span>Share</span><strong>{release.shares}</strong></div><div><span>Release total interest</span><strong>{money(release.releaseInterest)}</strong></div><div><span>Paid contribution total</span><strong>{money(release.contributionTotal)}</strong></div><div><span>Total release</span><strong>{money(release.totalRelease)}</strong></div></div> : <p className="muted">The {year} annual release has not been calculated, or your shares were not active for the full January–December year.</p>}</section>}
         </>}
@@ -545,7 +567,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
                 <tr><td>Late contribution fee</td><td>₱30 for each unpaid quincena after two full days have passed from its payroll date.</td></tr>
                 <tr><td>Registration fee</td><td>₱20 per registration, paid separately from share contributions.</td></tr>
                 <tr><td>Cash loan access</td><td>Approved members may apply, subject to available funds and Super Admin review.</td></tr>
-                <tr><td>Cash loan terms</td><td>Interest is 5% per month. Choose a repayment term from 1 to 6 months.</td></tr>
+                <tr><td>Cash loan terms</td><td>Interest is 5% per month. Choose a 1 to 6 month term, with the final installment due no later than November 30 of the selected year.</td></tr>
                 <tr><td>Overdue loan installment</td><td>A ₱30 fee applies to each monthly installment left unpaid after its due date.</td></tr>
                 <tr><td>Annual release eligibility</td><td>Your registration must be approved before January 20 of the selected year.</td></tr>
                 <tr><td>Annual release amount</td><td>Your paid contributions plus your share-based portion of the release pool. The pool includes loan interest, late fees, and registration fees.</td></tr>
@@ -563,7 +585,7 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
 
     {loanDialog && <Dialog title={loanDialog === "details" ? "Apply for a cash loan" : "Confirm cash loan application"} onClose={() => setLoanDialog(null)}>
       {error && <p className="tampohay-message is-error" role="alert">{error}</p>}
-      {loanDialog === "details" ? <div className="tampohay-dialog-body"><label>Loan amount (₱)<input type="number" min="1" max="1000000" step="100" value={loanAmount} onChange={(event) => setLoanAmount(Number(event.target.value))} /></label><label>Loan term<select value={loanTerm} onChange={(event) => setLoanTerm(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map((term) => <option key={term} value={term}>{term} month{term === 1 ? "" : "s"}</option>)}</select></label>{loanAmount > 0 && availableCashLoanFunds !== null && loanAmount > availableCashLoanFunds && <p className="tampohay-message is-error" role="alert">The requested amount exceeds available loan funds.</p>}<div className="tampohay-loan-estimate"><p>Monthly interest <strong>{money(loanAmount * 0.05)}</strong></p><p>Total interest <strong>{money(projectedInterest)}</strong></p><p>Estimated monthly payment <strong>{money(projectedMonthly)}</strong></p><p>Estimated total <strong>{money(projectedTotal)}</strong></p></div><p className="tampohay-release-note">A ₱30 overdue penalty applies to each monthly installment left unpaid after its due date.</p><button className="tampohay-primary" type="button" disabled={!hasApprovedRegistration || loanAmount < 1 || loanAmount > 1000000 || loanExceedsAvailableFunds} onClick={() => setLoanDialog("confirm")}>Review application</button></div> : <div className="tampohay-dialog-body"><p>Apply for {money(loanAmount)} over {loanTerm} month{loanTerm === 1 ? "" : "s"}? Estimated total repayment is {money(projectedTotal)}, including {money(projectedInterest)} interest.</p><div className="tampohay-dialog-actions"><button type="button" className="tampohay-secondary" onClick={() => setLoanDialog("details")}>Back</button><button type="button" className="tampohay-primary" disabled={busy === "apply-loan" || loanExceedsAvailableFunds} onClick={confirmLoan}>{busy === "apply-loan" ? "Submitting…" : "Confirm application"}</button></div></div>}
+      {loanDialog === "details" ? <div className="tampohay-dialog-body"><label>Loan amount (₱)<input type="number" min="1" max="1000000" step="100" value={loanAmount} onChange={(event) => setLoanAmount(Number(event.target.value))} /></label><label>Loan term<select value={loanTerm} onChange={(event) => setLoanTerm(Number(event.target.value))}>{availableLoanTerms.map((term) => <option key={term} value={term}>{term} month{term === 1 ? "" : "s"}</option>)}</select></label><p className="tampohay-release-note">The final installment must be due by November 30, {year}.</p>{loanAmount > 0 && availableCashLoanFunds !== null && loanAmount > availableCashLoanFunds && <p className="tampohay-message is-error" role="alert">The requested amount exceeds available loan funds.</p>}<div className="tampohay-loan-estimate"><p>Monthly interest <strong>{money(loanAmount * 0.05)}</strong></p><p>Total interest <strong>{money(projectedInterest)}</strong></p><p>Estimated monthly payment <strong>{money(projectedMonthly)}</strong></p><p>Estimated total <strong>{money(projectedTotal)}</strong></p></div><p className="tampohay-release-note">A ₱30 overdue penalty applies to each monthly installment left unpaid after its due date.</p><button className="tampohay-primary" type="button" disabled={!hasApprovedRegistration || loanAmount < 1 || loanAmount > 1000000 || loanExceedsAvailableFunds || loanTerm > maxAvailableLoanTerm} onClick={() => setLoanDialog("confirm")}>Review application</button></div> : <div className="tampohay-dialog-body"><p>Apply for {money(loanAmount)} over {loanTerm} month{loanTerm === 1 ? "" : "s"}? Estimated total repayment is {money(projectedTotal)}, including {money(projectedInterest)} interest. The final installment must be due by November 30, {year}.</p><div className="tampohay-dialog-actions"><button type="button" className="tampohay-secondary" onClick={() => setLoanDialog("details")}>Back</button><button type="button" className="tampohay-primary" disabled={busy === "apply-loan" || loanExceedsAvailableFunds || loanTerm > maxAvailableLoanTerm} onClick={confirmLoan}>{busy === "apply-loan" ? "Submitting…" : "Confirm application"}</button></div></div>}
     </Dialog>}
     {registrationToDelete && <Dialog title="Delete Tampohay registration" onClose={() => setRegistrationToDelete(null)}>
       <div className="tampohay-dialog-body">
