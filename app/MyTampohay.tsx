@@ -507,9 +507,9 @@ export default function MyTampohay({ user, isSuperAdmin }: { user: User; isSuper
       </div>
     </div>
 
-    {payHereDialog && <Dialog title="Pay Tampohay registration fee" className="tampohay-payment-modal" onClose={() => setPayHereDialog(false)}>
+    {payHereDialog && <Dialog title="Pay Tampohay fees" className="tampohay-payment-modal" onClose={() => setPayHereDialog(false)}>
       <div className="tampohay-payment-body">
-        <p>Scan this QR code to pay the ₱20 registration fee.</p>
+        <p>Scan this QR code to pay any Tampohay fees, including membership, contributions, penalties, and other charges.</p>
         <img className="tampohay-payment-qr" src="/QR.jpg" alt="Tampohay registration payment QR code" />
         <dl className="tampohay-payment-details">
           <div><dt>Account Name</dt><dd>James Rosales</dd></div>
