@@ -11,6 +11,8 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
   const registrationFee = 20;
   const monthlyInterestRate = 0.05;
   const overduePenalty = 30;
+  const minLoanAmount = 500;
+  const maxLoanAmount = 100000;
   const minLoanTerm = 1;
   const maxLoanTerm = 6;
 
@@ -334,8 +336,8 @@ function createTampohayFunctions({ onCall, HttpsError, db, FieldValue, Timestamp
     const year = normalizeYear(request.data?.year);
     const amount = money(Number(request.data?.amount));
     const termMonths = Number(request.data?.termMonths);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 1000000) {
-      fail("invalid-argument", "Enter a valid loan amount.");
+    if (!Number.isFinite(amount) || amount < minLoanAmount || amount > maxLoanAmount) {
+      fail("invalid-argument", `Enter a cash loan amount from ₱${minLoanAmount.toLocaleString("en-PH")} to ₱${maxLoanAmount.toLocaleString("en-PH")}.`);
     }
     const maxAllowedTerm = maxLoanTermForYear(year);
     if (!Number.isInteger(termMonths) || termMonths < minLoanTerm || termMonths > maxAllowedTerm) {
